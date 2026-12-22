@@ -45,6 +45,7 @@ const usageTemplate = `TinyBoard %s — 极简匿名留言板
   BOARD_TRUSTED_PROXIES=           可信反向代理 IP/CIDR，逗号分隔
   BOARD_LOG_LEVEL=info             debug、info、warn 或 error
   BOARD_READ_ONLY=false            true 时进入只读模式
+  BOARD_CSRF_PROTECTION=true       false 时关闭跨站来源校验（默认开启，不建议关闭）
 
 示例:
   ./tinyboard
@@ -148,6 +149,7 @@ func runServer(stderr io.Writer) int {
 		"title", cfg.Title,
 		"read_only", cfg.ReadOnly,
 		"rate_limit", cfg.RateLimit.String(),
+		"csrf_protection", cfg.CSRFProtection,
 		"admin_delete", cfg.AdminToken != "",
 	)
 

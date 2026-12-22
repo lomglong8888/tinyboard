@@ -17,13 +17,14 @@ import (
 func baseTestConfig(t *testing.T) Config {
 	t.Helper()
 	return Config{
-		Addr:      "127.0.0.1:0",
-		DBPath:    testDBPath(t),
-		Title:     "TinyBoard",
-		MaxLength: 2000,
-		PageSize:  50,
-		RateLimit: 0, // 大多数处理器测试关闭限流，限流行为在专门测试中验证
-		LogLevel:  slog.LevelError,
+		Addr:           "127.0.0.1:0",
+		DBPath:         testDBPath(t),
+		Title:          "TinyBoard",
+		MaxLength:      2000,
+		PageSize:       50,
+		RateLimit:      0, // 大多数处理器测试关闭限流，限流行为在专门测试中验证
+		LogLevel:       slog.LevelError,
+		CSRFProtection: true, // 默认开启跨站校验；关闭行为由专门测试覆盖
 	}
 }
 

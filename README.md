@@ -49,10 +49,13 @@ make build
 | `BOARD_TRUSTED_PROXIES` | 空 | 可信反向代理 IP 或 CIDR，逗号分隔，支持 IPv4/IPv6。只有直连对端在列表中时才解析 `X-Forwarded-For` |
 | `BOARD_LOG_LEVEL` | `info` | `debug`、`info`、`warn`、`error` |
 | `BOARD_READ_ONLY` | `false` | `true` 时允许查看，禁止所有留言提交以及网页/API 管理员删除 |
+| `BOARD_CSRF_PROTECTION` | `true` | 是否启用跨站来源校验（`Origin` / `Referer` / `Sec-Fetch-Site`）。仅特殊代理、内嵌页面或自动化客户端需要时设为 `false`；关闭后只读模式、限流与管理员 Token 校验仍然生效 |
 
 示例文件见 [.env.example](.env.example)。管理 Token 建议用 `openssl rand -hex 32` 生成。
 
 > 只读模式是应用层逻辑：SQLite 以 WAL 模式运行，数据目录与数据库文件仍需对进程可写。
+>
+> 跨站防护默认开启；只有明确需要时才设置 `BOARD_CSRF_PROTECTION=false`，关闭后跨站防护不再拦截来源不匹配的网页/API 提交。
 
 ## 页面
 

@@ -42,6 +42,7 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	LogLevel       slog.Level
 	ReadOnly       bool
+	CSRFProtection bool // 默认开启；关闭后跳过 Origin/Referer/Sec-Fetch-Site 校验
 }
 
 // LoadConfig 从进程环境变量加载配置。
@@ -51,12 +52,13 @@ func LoadConfig() (Config, error) {
 
 func loadConfig(lookup func(string) (string, bool)) (Config, error) {
 	cfg := Config{
-		Addr:      defaultAddr,
-		DBPath:    defaultDBPath,
-		Title:     defaultTitle,
-		MaxLength: defaultMaxLength,
-		PageSize:  defaultPageSize,
-		RateLimit: defaultRateLimit,
+		Addr:           defaultAddr,
+		DBPath:         defaultDBPath,
+		Title:          defaultTitle,
+		MaxLength:      defaultMaxLength,
+		PageSize:       defaultPageSize,
+		RateLimit:      defaultRateLimit,
+		CSRFProtection: true,
 	}
 
 	var err error
@@ -129,6 +131,14 @@ func loadConfig(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if cfg.ReadOnly, err = strconv.ParseBool(v); err != nil {
 		return Config{}, fmt.Errorf("BOARD_READ_ONLY must be true or false, got %q", v)
+	}
+
+	v, err = envRequired(lookup, "BOARD_CSRF_PROTECTION", "true")
+	if err != nil {
+		return Config{}, err
+	}
+	if cfg.CSRFProtection, err = strconv.ParseBool(v); err != nil {
+		return Config{}, fmt.Errorf("BOARD_CSRF_PROTECTION must be true or false, got %q", v)
 	}
 
 	if err := validateConfig(&cfg); err != nil {

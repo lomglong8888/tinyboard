@@ -151,7 +151,7 @@ func (a *App) admitWrite(w http.ResponseWriter, r *http.Request, api bool) bool 
 		reject(http.StatusForbidden, "board is read-only", "当前为只读模式，不能发布留言。")
 		return false
 	}
-	if isCrossSiteRequest(r) {
+	if a.cfg.CSRFProtection && isCrossSiteRequest(r) {
 		reject(http.StatusForbidden, "cross-site request rejected", "已拒绝跨站提交请求。")
 		return false
 	}
@@ -913,7 +913,7 @@ func (a *App) handleAdminDelete(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if isCrossSiteRequest(r) {
+	if a.cfg.CSRFProtection && isCrossSiteRequest(r) {
 		http.Error(w, "已拒绝跨站提交请求。", http.StatusForbidden)
 		return
 	}

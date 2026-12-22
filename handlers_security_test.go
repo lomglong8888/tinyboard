@@ -541,6 +541,63 @@ func TestCSRFProtection(t *testing.T) {
 	}
 }
 
+func TestCSRFProtectionDisabledByConfig(t *testing.T) {
+	const token = "token"
+	app, store, _ := newTestApp(t, func(cfg *Config) {
+		cfg.CSRFProtection = false
+		cfg.AdminToken = token
+	})
+
+	// 关闭跨站校验后，带跨站 Origin/Sec-Fetch-Site 的 API 和网页提交均可通过。
+	rec := doRequestWith(app, http.MethodPost, "/api/messages", []byte("csrf disabled api"),
+		map[string]string{
+			"Content-Type":   "text/plain",
+			"Origin":         "https://evil.example",
+			"Sec-Fetch-Site": "cross-site",
+		}, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("API with CSRF disabled = %d %q", rec.Code, rec.Body.String())
+	}
+	rec = doRequestWith(app, http.MethodPost, "/messages",
+		[]byte(url.Values{"content": {"csrf disabled form"}}.Encode()),
+		map[string]string{
+			"Content-Type":   "application/x-www-form-urlencoded",
+			"Origin":         "https://evil.example",
+			"Sec-Fetch-Site": "cross-site",
+		}, nil)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("form with CSRF disabled = %d %q", rec.Code, rec.Body.String())
+	}
+	if count, _ := store.CountMessages(t.Context()); count != 2 {
+		t.Fatalf("count with CSRF disabled = %d, want 2", count)
+	}
+
+	// 关闭 CSRF 不会绕过管理员 Token 校验。
+	rec = doRequestWith(app, http.MethodPost, "/admin/delete",
+		[]byte(url.Values{"token": {"wrong"}, "id": {"1"}}.Encode()),
+		map[string]string{
+			"Content-Type":   "application/x-www-form-urlencoded",
+			"Origin":         "https://evil.example",
+			"Sec-Fetch-Site": "cross-site",
+		}, nil)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "管理 Token 错误") {
+		t.Fatalf("admin wrong token with CSRF disabled = %d %q", rec.Code, rec.Body.String())
+	}
+	rec = doRequestWith(app, http.MethodPost, "/admin/delete",
+		[]byte(url.Values{"token": {token}, "id": {"1"}}.Encode()),
+		map[string]string{
+			"Content-Type":   "application/x-www-form-urlencoded",
+			"Origin":         "https://evil.example",
+			"Sec-Fetch-Site": "cross-site",
+		}, nil)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("admin delete with CSRF disabled = %d %q", rec.Code, rec.Body.String())
+	}
+	if count, _ := store.CountMessages(t.Context()); count != 1 {
+		t.Errorf("count after admin delete = %d, want 1", count)
+	}
+}
+
 func TestBrowserFormWithNullOriginSameOriginFetchMetadata(t *testing.T) {
 	app, store, _ := newTestApp(t, nil)
 

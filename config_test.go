@@ -43,6 +43,9 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if cfg.LogLevel != slog.LevelInfo || cfg.ReadOnly {
 		t.Errorf("LogLevel/ReadOnly = %v/%v", cfg.LogLevel, cfg.ReadOnly)
 	}
+	if !cfg.CSRFProtection {
+		t.Error("CSRFProtection should default to true")
+	}
 }
 
 func TestLoadConfigOverrides(t *testing.T) {
@@ -58,6 +61,7 @@ func TestLoadConfigOverrides(t *testing.T) {
 		"BOARD_TRUSTED_PROXIES":   "127.0.0.1/32, 10.0.0.0/8, ::1, 2001:db8::/32",
 		"BOARD_LOG_LEVEL":         "DEBUG",
 		"BOARD_READ_ONLY":         "true",
+		"BOARD_CSRF_PROTECTION":   "false",
 		"BOARD_IGNORED_UNRELATED": "ignored",
 	}
 	cfg, err := loadConfig(envLookup(env))
@@ -93,6 +97,9 @@ func TestLoadConfigOverrides(t *testing.T) {
 	}
 	if cfg.LogLevel != slog.LevelDebug || !cfg.ReadOnly {
 		t.Errorf("LogLevel/ReadOnly = %v/%v", cfg.LogLevel, cfg.ReadOnly)
+	}
+	if cfg.CSRFProtection {
+		t.Error("CSRFProtection override should be false")
 	}
 }
 
@@ -141,6 +148,7 @@ func TestLoadConfigErrors(t *testing.T) {
 		{"read rate nan", map[string]string{"BOARD_READ_RATE_LIMIT": "NaN/s"}, "BOARD_READ_RATE_LIMIT"},
 		{"log level", map[string]string{"BOARD_LOG_LEVEL": "verbose"}, "BOARD_LOG_LEVEL"},
 		{"read only", map[string]string{"BOARD_READ_ONLY": "maybe"}, "BOARD_READ_ONLY"},
+		{"csrf protection", map[string]string{"BOARD_CSRF_PROTECTION": "maybe"}, "BOARD_CSRF_PROTECTION"},
 		{"admin token space", map[string]string{"BOARD_ADMIN_TOKEN": "a b"}, "BOARD_ADMIN_TOKEN"},
 		{"admin token newline", map[string]string{"BOARD_ADMIN_TOKEN": "a\nb"}, "BOARD_ADMIN_TOKEN"},
 		{"proxy bad", map[string]string{"BOARD_TRUSTED_PROXIES": "not-an-ip"}, "BOARD_TRUSTED_PROXIES"},

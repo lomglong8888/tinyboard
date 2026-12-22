@@ -27,6 +27,7 @@ services:
       BOARD_TRUSTED_PROXIES: "${BOARD_TRUSTED_PROXIES:-}"
       BOARD_LOG_LEVEL: "${BOARD_LOG_LEVEL:-info}"
       BOARD_READ_ONLY: "${BOARD_READ_ONLY:-false}"
+      BOARD_CSRF_PROTECTION: "${BOARD_CSRF_PROTECTION:-true}"
     volumes:
       - tinyboard-data:/data
     healthcheck:
