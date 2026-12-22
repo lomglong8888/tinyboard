@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+<header class="top">
+<h1>{{.Title}}</h1>
+<nav class="links" aria-label="数据入口"><a href="/raw">Raw</a><a href="/api/messages">JSON</a><a href="/skill">Skill</a>{{if .AdminMode}}<a href="/">留言板</a>{{else if .AdminEnabled}}<a href="/admin">管理</a>{{end}}</nav>
+</header>
+
+{{if .AdminMode}}
+{{if .ReadOnly}}
+<p class="notice">当前为只读模式，不能删除留言。</p>
+{{else}}
+<form id="admin-form" class="post admin" method="post" action="/admin/delete">
+<input type="hidden" name="page" value="{{.Page}}">
+<div class="field-author">
+<label for="admin-token">管理 Token</label>
+<input id="admin-token" name="token" type="password" placeholder="输入管理 Token 后点击留言旁的“删除”" autocomplete="off" required>
+</div>
+<p class="hint admin-hint">管理员模式：删除操作立即生效，Token 不会保存在 Cookie 或页面中。</p>
+</form>
+{{end}}
+{{else if not .ReadOnly}}
+<form class="post" method="post" action="/messages">
+<div class="field-author">
+<label for="author">发帖人（可选）</label>
+<input id="author" name="author" type="text" maxlength="{{.MaxAuthorLength}}" placeholder="留空则匿名" autocomplete="off">
+</div>
+<label class="sr-only" for="content">留言内容</label>
+<textarea id="content" name="content" rows="6" placeholder="写点什么……" required></textarea>
+<div class="formbar">
+<span class="hint">纯文本 · 最多 {{.MaxLength}} 个字符</span>
+<button type="submit">发布</button>
+</div>
+</form>
+{{else}}
+<p class="notice">当前为只读模式，暂时不能发布留言。</p>
+{{end}}
+
+<section class="messages" aria-label="留言">
+{{range .Messages}}
+<article class="message" id="m-{{.ID}}">
+<div class="meta"><span>#{{.ID}}</span><time datetime="{{.CreatedAt}}">{{.CreatedAt}}</time><span class="author">{{if .Author}}发帖人：{{.Author}}{{else}}匿名{{end}}</span>{{if and $.AdminMode (not $.ReadOnly)}}<button type="submit" form="admin-form" name="id" value="{{.ID}}" class="delete">删除</button>{{end}}</div>
+<div class="content">{{.Content}}</div>
+</article>
+{{else}}
+<p class="empty">{{if .Total}}这一页没有留言。{{else}}暂无留言。{{end}}</p>
+{{end}}
+</section>
+
+{{if .ShowPager}}
+<nav class="pager" aria-label="分页">
+{{if .PrevPage}}<a href="{{if .AdminMode}}/admin{{else}}/{{end}}?page={{.PrevPage}}" rel="prev">← 上一页</a>{{else}}<span class="disabled">← 上一页</span>{{end}}
+<span class="pageno">第 {{.Page}} 页{{if .TotalPages}} / {{.TotalPages}}{{end}} · 共 {{.Total}} 条</span>
+{{if .NextPage}}<a href="{{if .AdminMode}}/admin{{else}}/{{end}}?page={{.NextPage}}" rel="next">下一页 →</a>{{else}}<span class="disabled">下一页 →</span>{{end}}
+</nav>
+{{end}}
+</main>
+</body>
+</html>

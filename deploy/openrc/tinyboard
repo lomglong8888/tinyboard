@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+
+name="tinyboard"
+description="TinyBoard anonymous message board"
+
+command="/usr/bin/tinyboard"
+command_user="tinyboard:tinyboard"
+directory="/var/lib/tinyboard"
+pidfile="/run/${RC_SVCNAME}.pid"
+error_log="/var/log/tinyboard.log"
+
+supervisor="supervise-daemon"
+respawn_delay=3
+respawn_max=0
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	checkpath --directory --owner tinyboard:tinyboard --mode 0750 "${directory}"
+	checkpath --file --owner tinyboard:tinyboard --mode 0640 "${error_log}"
+}

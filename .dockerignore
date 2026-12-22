@@ -1,0 +1,14 @@
+.git
+.gitignore
+.dockerignore
+.env
+buildenv
+tmp
+data
+dist
+tinyboard
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.log

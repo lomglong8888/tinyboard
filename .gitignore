@@ -1,0 +1,19 @@
+# 构建产物
+/tinyboard
+/dist/
+
+# 运行时数据与备份
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# 本地环境与工具链
+.env
+/tmp/
+/buildenv/
+
+# 编辑器与系统文件
+*.swp
+.DS_Store

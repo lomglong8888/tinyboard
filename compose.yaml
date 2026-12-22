@@ -1,0 +1,40 @@
+services:
+  tinyboard:
+    build:
+      context: .
+      args:
+        VERSION: "1.0.0"
+    image: tinyboard:1.0.0
+    container_name: tinyboard
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      # 默认只绑定本机回环地址，由 Caddy/Nginx 反向代理对外提供服务。
+      - "127.0.0.1:8080:8080"
+    environment:
+      BOARD_ADDR: "0.0.0.0:8080"
+      BOARD_DB: "/data/board.db"
+      BOARD_TITLE: "${BOARD_TITLE:-TinyBoard}"
+      BOARD_MAX_LENGTH: "${BOARD_MAX_LENGTH:-2000}"
+      BOARD_PAGE_SIZE: "${BOARD_PAGE_SIZE:-50}"
+      BOARD_RATE_LIMIT: "${BOARD_RATE_LIMIT:-10s}"
+      BOARD_READ_RATE_LIMIT: "${BOARD_READ_RATE_LIMIT:-20/s}"
+      BOARD_ADMIN_TOKEN: "${BOARD_ADMIN_TOKEN:-}"
+      BOARD_TRUSTED_PROXIES: "${BOARD_TRUSTED_PROXIES:-}"
+      BOARD_LOG_LEVEL: "${BOARD_LOG_LEVEL:-info}"
+      BOARD_READ_ONLY: "${BOARD_READ_ONLY:-false}"
+    volumes:
+      - tinyboard-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  tinyboard-data:

@@ -1,0 +1,9 @@
+# Caddy 反向代理示例。Caddy 会自动申请并续期 HTTPS 证书，同时追加 X-Forwarded-For。
+# TinyBoard 监听 127.0.0.1:8080，并配置：
+#   BOARD_TRUSTED_PROXIES=127.0.0.1/32,::1/128
+# 将 example.com 替换为你的真实域名。
+
+example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}

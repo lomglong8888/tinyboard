@@ -1,0 +1,37 @@
+[Unit]
+Description=TinyBoard anonymous message board
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tinyboard
+Group=tinyboard
+WorkingDirectory=/var/lib/tinyboard
+StateDirectory=tinyboard
+StateDirectoryMode=0750
+# 可选的额外环境变量文件；其中的设置会覆盖下面的默认值。
+EnvironmentFile=-/etc/tinyboard.env
+Environment=BOARD_ADDR=127.0.0.1:8080
+Environment=BOARD_DB=/var/lib/tinyboard/board.db
+ExecStart=/usr/local/bin/tinyboard
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+UMask=0077
+LimitNOFILE=4096
+
+# 基础加固；如修改 BOARD_DB 到其他目录，需同步调整 ReadWritePaths。
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+ReadWritePaths=/var/lib/tinyboard
+
+[Install]
+WantedBy=multi-user.target
