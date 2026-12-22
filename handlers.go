@@ -22,7 +22,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed templates/index.html templates/skill.html static/style.css skill/SKILL.md
+//go:embed templates/index.html templates/skill.html static/style.css static/favicon.svg static/favicon.ico skill/SKILL.md
 var assets embed.FS
 
 const (
@@ -39,6 +39,8 @@ type App struct {
 	logger       *slog.Logger
 	tmpl         *template.Template
 	styleCSS     []byte
+	faviconSVG   []byte
+	faviconICO   []byte
 	skillMD      []byte
 	writeLimiter *TokenBucketLimiter
 	readLimiter  *TokenBucketLimiter
@@ -61,18 +63,28 @@ func NewApp(cfg Config, store *Store, logger *slog.Logger) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read embedded stylesheet: %w", err)
 	}
+	faviconSVG, err := assets.ReadFile("static/favicon.svg")
+	if err != nil {
+		return nil, fmt.Errorf("read embedded SVG favicon: %w", err)
+	}
+	faviconICO, err := assets.ReadFile("static/favicon.ico")
+	if err != nil {
+		return nil, fmt.Errorf("read embedded ICO favicon: %w", err)
+	}
 	skillMD, err := assets.ReadFile("skill/SKILL.md")
 	if err != nil {
 		return nil, fmt.Errorf("read embedded skill document: %w", err)
 	}
 
 	a := &App{
-		cfg:      cfg,
-		store:    store,
-		logger:   logger,
-		tmpl:     tmpl,
-		styleCSS: styleCSS,
-		skillMD:  skillMD,
+		cfg:        cfg,
+		store:      store,
+		logger:     logger,
+		tmpl:       tmpl,
+		styleCSS:   styleCSS,
+		faviconSVG: faviconSVG,
+		faviconICO: faviconICO,
+		skillMD:    skillMD,
 	}
 	if cfg.RateLimit > 0 {
 		a.writeLimiter = NewTokenBucketLimiter(1/cfg.RateLimit.Seconds(), 1, maxLimiterEntries)
@@ -116,6 +128,8 @@ func (a *App) buildMux() *http.ServeMux {
 	mux.HandleFunc("GET /healthz", a.handleHealthz)
 	mux.HandleFunc("GET /readyz", a.handleReadyz)
 	mux.HandleFunc("GET /static/style.css", a.handleStyle)
+	mux.HandleFunc("GET /static/favicon.svg", a.handleFaviconSVG)
+	mux.HandleFunc("GET /favicon.ico", a.handleFaviconICO)
 	return mux
 }
 
@@ -1053,5 +1067,23 @@ func (a *App) handleStyle(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(a.styleCSS); err != nil {
 		a.logger.Debug("write stylesheet failed", "error", err)
+	}
+}
+
+func (a *App) handleFaviconSVG(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(a.faviconSVG); err != nil {
+		a.logger.Debug("write SVG favicon failed", "error", err)
+	}
+}
+
+func (a *App) handleFaviconICO(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "image/x-icon")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(a.faviconICO); err != nil {
+		a.logger.Debug("write ICO favicon failed", "error", err)
 	}
 }

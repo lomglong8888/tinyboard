@@ -68,7 +68,7 @@ make build
 - 网页提交删除 `POST /admin/delete`：表单字段 `token`、`id`、`page`；校验 Token 与跨站来源后删除，成功以 `303` 返回 `/admin`（保留页码），只读模式下隐藏删除控件并拒绝提交
 - 发帖人留空即为匿名留言；填写后显示为 `Author: 名称`，留空显示 `Anonymous`
 - 留言在 HTML 中始终经过 `html/template` 自动转义，换行与空格由 CSS `white-space: pre-wrap` 保留
-- 静态样式通过 `GET /static/style.css` 提供，已嵌入二进制
+- 静态样式通过 `GET /static/style.css` 提供，已嵌入二进制；站点图标为 `GET /static/favicon.svg` 与 `GET /favicon.ico`，同样嵌入二进制
 - 界面语言为英文（`lang="en"`），无第三方字体、CDN、统计脚本、动画或渐变
 
 ## 纯文本接口

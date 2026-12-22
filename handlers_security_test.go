@@ -1007,6 +1007,47 @@ func TestCanceledRequestDoesNotCreateMessage(t *testing.T) {
 	}
 }
 
+func TestFaviconAssets(t *testing.T) {
+	app, _, _ := newTestApp(t, nil)
+	cases := []struct {
+		path        string
+		contentType string
+		marker      string
+	}{
+		{"/static/favicon.svg", "image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg"`},
+		{"/favicon.ico", "image/x-icon", "\x00\x00\x01\x00"},
+	}
+	for _, tc := range cases {
+		rec := doRequest(app, http.MethodGet, tc.path, nil, nil)
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s status = %d, want 200", tc.path, rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); got != tc.contentType {
+			t.Errorf("GET %s Content-Type = %q, want %q", tc.path, got, tc.contentType)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "public, max-age=3600" {
+			t.Errorf("GET %s Cache-Control = %q", tc.path, got)
+		}
+		if len(rec.Body.Bytes()) == 0 || !strings.Contains(rec.Body.String(), tc.marker) {
+			t.Errorf("GET %s body missing expected icon marker", tc.path)
+		}
+	}
+	for _, name := range []string{"templates/index.html", "templates/skill.html"} {
+		data, err := assets.ReadFile(name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		for _, want := range []string{
+			`<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">`,
+			`<link rel="alternate icon" type="image/x-icon" href="/favicon.ico">`,
+		} {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("%s missing %q", name, want)
+			}
+		}
+	}
+}
+
 func TestEmbeddedAssetsSizeAndConstraints(t *testing.T) {
 	htmlBytes, err := assets.ReadFile("templates/index.html")
 	if err != nil {

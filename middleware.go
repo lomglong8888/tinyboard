@@ -107,7 +107,7 @@ func (a *App) accessLog(next http.Handler) http.Handler {
 			}
 			level := slog.LevelInfo
 			path := r.URL.Path
-			if path == "/healthz" || path == "/readyz" || strings.HasPrefix(path, "/static/") {
+			if path == "/healthz" || path == "/readyz" || path == "/favicon.ico" || strings.HasPrefix(path, "/static/") {
 				level = slog.LevelDebug
 			}
 			a.logger.Log(r.Context(), level, "request",
