@@ -824,7 +824,7 @@ func assertSecurityHeaders(t *testing.T, h http.Header) {
 			t.Errorf("header %s = %q, want %q", name, got, want)
 		}
 	}
-	if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+	if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "img-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Errorf("Content-Security-Policy = %q", csp)
 	}
 	if got := h.Get("Access-Control-Allow-Origin"); got != "" {
@@ -1038,8 +1038,8 @@ func TestFaviconAssets(t *testing.T) {
 			t.Fatalf("read %s: %v", name, err)
 		}
 		for _, want := range []string{
+			`<link rel="icon" href="/favicon.ico" sizes="any">`,
 			`<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">`,
-			`<link rel="alternate icon" type="image/x-icon" href="/favicon.ico">`,
 		} {
 			if !strings.Contains(string(data), want) {
 				t.Errorf("%s missing %q", name, want)
