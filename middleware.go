@@ -54,7 +54,7 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -194,10 +194,16 @@ func ipTrusted(addr netip.Addr, trusted []netip.Prefix) bool {
 // 浏览器发起的跨站 POST 会携带 Origin（或 Referer / Sec-Fetch-Site），
 // 只要来源主机与当前 Host 不一致就拒绝；curl 等命令行客户端不带这些头部，可正常使用。
 func isCrossSiteRequest(r *http.Request) bool {
-	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+	fetchSite := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
+	if fetchSite == "cross-site" {
 		return true
 	}
 	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+		if strings.EqualFold(origin, "null") {
+			// 某些浏览器（例如配合 no-referrer 等隐私策略）对同源表单 POST 也会发送 Origin: null；
+			// 仅在浏览器 Fetch Metadata 明确声明 same-origin 时放行。
+			return fetchSite != "same-origin"
+		}
 		return !originMatchesHost(origin, r.Host)
 	}
 	if referer := strings.TrimSpace(r.Header.Get("Referer")); referer != "" {

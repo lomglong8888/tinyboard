@@ -226,7 +226,7 @@ curl -i -X DELETE http://127.0.0.1:8080/api/messages/1 \
 - **优雅关闭**：监听 `SIGINT` / `SIGTERM`，最多等待 15 秒让在途请求结束，随后强制关闭并正确关闭数据库连接
 - **错误处理**：SQLITE_BUSY/LOCKED/READONLY/IOERR/FULL/CANTOPEN 映射为 `503 Service Unavailable` 并带 `Retry-After: 1`；其余存储错误返回通用 `500`。客户端不会看到 SQL、路径或内部错误文本
 - **请求限制**：`http.MaxBytesReader` 限制请求体；所有入口拒绝超大、非法或空白内容
-- **安全响应头**：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Cross-Origin-Resource-Policy: same-origin`、`Permissions-Policy`、严格的 `Content-Security-Policy`（`default-src 'none'; style-src 'self'; form-action 'self'; ...`）
+- **安全响应头**：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`（跨站不发送 Referer，同时避免浏览器对同源表单提交发送 `Origin: null`）、`Cross-Origin-Resource-Policy: same-origin`、`Permissions-Policy`、严格的 `Content-Security-Policy`（`default-src 'none'; style-src 'self'; form-action 'self'; ...`）
 - **跨站表单防护**：提交入口检查 `Sec-Fetch-Site`、`Origin`（无 `Origin` 时回退 `Referer`），来源主机与 `Host` 不一致返回 `403`；`curl` 等不带这些头的客户端可正常使用
 - **限流**：写入与读取使用两个独立的内存令牌桶。写入默认每 IP 每 10 秒 1 条（突发 1），读取默认每 IP 20 次/秒（突发约 2 秒）。超限返回 `429` 和 `Retry-After`；过期桶按需定期清理，条目总数上限 100000，防止内存无限增长
 - **客户端 IP**：默认不信任 `X-Forwarded-For`。仅当直连对端属于 `BOARD_TRUSTED_PROXIES` 时，从右向左跳过可信代理取第一个非可信地址，客户端伪造的左侧条目不会被采信；支持 IPv4、IPv6 与 IPv4-mapped IPv6

@@ -482,6 +482,8 @@ func TestCSRFProtection(t *testing.T) {
 	}{
 		{"cross-site origin", map[string]string{"Origin": "https://evil.example"}, "", false},
 		{"null origin", map[string]string{"Origin": "null"}, "", false},
+		{"null origin same-origin fetch metadata", map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin"}, "", true},
+		{"null origin same-site fetch metadata", map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-site"}, "", false},
 		{"origin with path", map[string]string{"Origin": "https://example.com/path"}, "", false},
 		{"origin lookalike", map[string]string{"Origin": "https://example.com.evil.example"}, "", false},
 		{"cross-site referer", map[string]string{"Referer": "https://evil.example/page"}, "", false},
@@ -536,6 +538,33 @@ func TestCSRFProtection(t *testing.T) {
 	}
 	if count, _ := store.CountMessages(t.Context()); int(count) != allowed {
 		t.Errorf("cross-site form changed count to %d", count)
+	}
+}
+
+func TestBrowserFormWithNullOriginSameOriginFetchMetadata(t *testing.T) {
+	app, store, _ := newTestApp(t, nil)
+
+	rec := doRequest(app, http.MethodGet, "/", nil, nil)
+	if got := rec.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Fatalf("GET / Referrer-Policy = %q, want same-origin", got)
+	}
+
+	// 浏览器在严格 Referrer 策略下同源表单 POST 可能发送 Origin: null + Sec-Fetch-Site: same-origin。
+	rec = doRequestWith(app, http.MethodPost, "/messages",
+		[]byte(url.Values{"content": {"browser form with null origin"}}.Encode()),
+		map[string]string{
+			"Content-Type":   "application/x-www-form-urlencoded",
+			"Origin":         "null",
+			"Sec-Fetch-Site": "same-origin",
+			"Sec-Fetch-Mode": "navigate",
+			"Sec-Fetch-Dest": "document",
+			"Sec-Fetch-User": "?1",
+		}, nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/?page=1#m-1" {
+		t.Fatalf("browser form POST = %d Location=%q body=%q", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if count, _ := store.CountMessages(t.Context()); count != 1 {
+		t.Errorf("stored count = %d, want 1", count)
 	}
 }
 
@@ -730,7 +759,7 @@ func assertSecurityHeaders(t *testing.T, h http.Header) {
 	checks := map[string]string{
 		"X-Content-Type-Options":       "nosniff",
 		"X-Frame-Options":              "DENY",
-		"Referrer-Policy":              "no-referrer",
+		"Referrer-Policy":              "same-origin",
 		"Cross-Origin-Resource-Policy": "same-origin",
 	}
 	for name, want := range checks {
