@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,55 +11,55 @@
 <main>
 <header class="top">
 <h1>{{.Title}}</h1>
-<nav class="links" aria-label="数据入口"><a href="/raw">Raw</a><a href="/api/messages">JSON</a><a href="/skill">Skill</a>{{if .AdminMode}}<a href="/">留言板</a>{{else if .AdminEnabled}}<a href="/admin">管理</a>{{end}}</nav>
+<nav class="links" aria-label="Data endpoints"><a href="/raw">Raw</a><a href="/api/messages">JSON</a><a href="/skill">Skill</a>{{if .AdminMode}}<a href="/">Board</a>{{else if .AdminEnabled}}<a href="/admin">Admin</a>{{end}}</nav>
 </header>
 
 {{if .AdminMode}}
 {{if .ReadOnly}}
-<p class="notice">当前为只读模式，不能删除留言。</p>
+<p class="notice">Read-only mode: messages cannot be deleted.</p>
 {{else}}
 <form id="admin-form" class="post admin" method="post" action="/admin/delete">
 <input type="hidden" name="page" value="{{.Page}}">
 <div class="field-author">
-<label for="admin-token">管理 Token</label>
-<input id="admin-token" name="token" type="password" placeholder="输入管理 Token 后点击留言旁的“删除”" autocomplete="off" required>
+<label for="admin-token">Admin token</label>
+<input id="admin-token" name="token" type="password" placeholder="Enter admin token, then click Delete next to a message" autocomplete="off" required>
 </div>
-<p class="hint admin-hint">管理员模式：删除操作立即生效，Token 不会保存在 Cookie 或页面中。</p>
+<p class="hint admin-hint">Admin mode: deletions take effect immediately. The token is not stored in cookies or on this page.</p>
 </form>
 {{end}}
 {{else if not .ReadOnly}}
 <form class="post" method="post" action="/messages">
 <div class="field-author">
-<label for="author">发帖人（可选）</label>
-<input id="author" name="author" type="text" maxlength="{{.MaxAuthorLength}}" placeholder="留空则匿名" autocomplete="off">
+<label for="author">Author (optional)</label>
+<input id="author" name="author" type="text" maxlength="{{.MaxAuthorLength}}" placeholder="Leave blank to post anonymously" autocomplete="off">
 </div>
-<label class="sr-only" for="content">留言内容</label>
-<textarea id="content" name="content" rows="6" placeholder="写点什么……" required></textarea>
+<label class="sr-only" for="content">Message</label>
+<textarea id="content" name="content" rows="6" placeholder="Write something..." required></textarea>
 <div class="formbar">
-<span class="hint">纯文本 · 最多 {{.MaxLength}} 个字符</span>
-<button type="submit">发布</button>
+<span class="hint">Plain text · max {{.MaxLength}} characters</span>
+<button type="submit">Post</button>
 </div>
 </form>
 {{else}}
-<p class="notice">当前为只读模式，暂时不能发布留言。</p>
+<p class="notice">Read-only mode: posting is disabled.</p>
 {{end}}
 
-<section class="messages" aria-label="留言">
+<section class="messages" aria-label="Messages">
 {{range .Messages}}
 <article class="message" id="m-{{.ID}}">
-<div class="meta"><span>#{{.ID}}</span><time datetime="{{.CreatedAt}}">{{.CreatedAt}}</time><span class="author">{{if .Author}}发帖人：{{.Author}}{{else}}匿名{{end}}</span>{{if and $.AdminMode (not $.ReadOnly)}}<button type="submit" form="admin-form" name="id" value="{{.ID}}" class="delete">删除</button>{{end}}</div>
+<div class="meta"><span>#{{.ID}}</span><time datetime="{{.CreatedAt}}">{{.CreatedAt}}</time><span class="author">{{if .Author}}Author: {{.Author}}{{else}}Anonymous{{end}}</span>{{if and $.AdminMode (not $.ReadOnly)}}<button type="submit" form="admin-form" name="id" value="{{.ID}}" class="delete">Delete</button>{{end}}</div>
 <div class="content">{{.Content}}</div>
 </article>
 {{else}}
-<p class="empty">{{if .Total}}这一页没有留言。{{else}}暂无留言。{{end}}</p>
+<p class="empty">{{if .Total}}No messages on this page.{{else}}No messages yet.{{end}}</p>
 {{end}}
 </section>
 
 {{if .ShowPager}}
-<nav class="pager" aria-label="分页">
-{{if .PrevPage}}<a href="{{if .AdminMode}}/admin{{else}}/{{end}}?page={{.PrevPage}}" rel="prev">← 上一页</a>{{else}}<span class="disabled">← 上一页</span>{{end}}
-<span class="pageno">第 {{.Page}} 页{{if .TotalPages}} / {{.TotalPages}}{{end}} · 共 {{.Total}} 条</span>
-{{if .NextPage}}<a href="{{if .AdminMode}}/admin{{else}}/{{end}}?page={{.NextPage}}" rel="next">下一页 →</a>{{else}}<span class="disabled">下一页 →</span>{{end}}
+<nav class="pager" aria-label="Pagination">
+{{if .PrevPage}}<a href="{{if .AdminMode}}/admin{{else}}/{{end}}?page={{.PrevPage}}" rel="prev">← Previous</a>{{else}}<span class="disabled">← Previous</span>{{end}}
+<span class="pageno">Page {{.Page}}{{if .TotalPages}} / {{.TotalPages}}{{end}} · {{.Total}} total</span>
+{{if .NextPage}}<a href="{{if .AdminMode}}/admin{{else}}/{{end}}?page={{.NextPage}}" rel="next">Next →</a>{{else}}<span class="disabled">Next →</span>{{end}}
 </nav>
 {{end}}
 </main>

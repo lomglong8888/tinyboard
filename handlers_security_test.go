@@ -49,7 +49,7 @@ func TestBrowserFormPRGStoredXSSAndSQLInjection(t *testing.T) {
 	for _, want := range []string{
 		"&lt;script&gt;alert(", "&lt;/script&gt;", "&lt;img src=x onerror=alert(1)&gt;", "&amp;",
 		`href="/raw"`, `href="/api/messages"`, `action="/messages"`, `method="post"`,
-		`name="content"`, `name="author"`, `type="submit"`, `id="m-1"`, "#1", "匿名", "<title>TinyBoard</title>",
+		`name="content"`, `name="author"`, `type="submit"`, `id="m-1"`, "#1", "Anonymous", "<title>TinyBoard</title>",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index page missing %q", want)
@@ -75,10 +75,10 @@ func TestBrowserFormPRGStoredXSSAndSQLInjection(t *testing.T) {
 		t.Errorf("JSON content = %#v, want original xss text", msgs)
 	}
 
-	// 空白表单：中文错误信息，不写入数据库。
+	// 空白表单：返回校验错误，不写入数据库。
 	rec = doRequestWith(app, http.MethodPost, "/messages", []byte(url.Values{"content": {" \n\t "}}.Encode()),
 		map[string]string{"Content-Type": formCT}, nil)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "留言不能为空") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "content must not be empty or whitespace-only") {
 		t.Errorf("blank form = %d %q", rec.Code, rec.Body.String())
 	}
 	if count, _ := store.CountMessages(t.Context()); count != 1 {
@@ -118,7 +118,7 @@ func TestIndexPagination(t *testing.T) {
 	if strings.Index(body, "seed-5") > strings.Index(body, "seed-4") {
 		t.Error("page 1 should list newest message (seed-5) before seed-4")
 	}
-	for _, want := range []string{"seed-5", "seed-4", "#5", "#4", `href="/?page=2"`, "共 5 条", "第 1 页"} {
+	for _, want := range []string{"seed-5", "seed-4", "#5", "#4", `href="/?page=2"`, "5 total", "Page 1"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page 1 missing %q", want)
 		}
@@ -131,7 +131,7 @@ func TestIndexPagination(t *testing.T) {
 
 	rec = doRequest(app, http.MethodGet, "/?page=2", nil, nil)
 	body = rec.Body.String()
-	for _, want := range []string{"seed-3", "seed-2", `href="/?page=1"`, `href="/?page=3"`, "第 2 页"} {
+	for _, want := range []string{"seed-3", "seed-2", `href="/?page=1"`, `href="/?page=3"`, "Page 2"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page 2 missing %q", want)
 		}
@@ -144,7 +144,7 @@ func TestIndexPagination(t *testing.T) {
 
 	rec = doRequest(app, http.MethodGet, "/?page=3", nil, nil)
 	body = rec.Body.String()
-	for _, want := range []string{"seed-1", `href="/?page=2"`, `<span class="disabled">下一页 →</span>`} {
+	for _, want := range []string{"seed-1", `href="/?page=2"`, `<span class="disabled">Next →</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page 3 missing %q", want)
 		}
@@ -159,7 +159,7 @@ func TestIndexPagination(t *testing.T) {
 		t.Fatalf("out-of-range page status = %d", rec.Code)
 	}
 	body = rec.Body.String()
-	if !strings.Contains(body, "这一页没有留言") || !strings.Contains(body, `href="/?page=3"`) {
+	if !strings.Contains(body, "No messages on this page.") || !strings.Contains(body, `href="/?page=3"`) {
 		t.Errorf("out-of-range page missing empty notice or clamped prev link")
 	}
 	if strings.Contains(body, `href="/?page=5"`) {
@@ -296,7 +296,7 @@ func TestAdminWebDeleteForm(t *testing.T) {
 	}
 	for _, want := range []string{
 		`id="admin-form"`, `action="/admin/delete"`, `type="password"`, `name="token"`,
-		`form="admin-form"`, `name="id" value="1"`, `href="/"`, "匿名",
+		`form="admin-form"`, `name="id" value="1"`, `href="/"`, "Anonymous",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /admin missing %q", want)
@@ -316,7 +316,7 @@ func TestAdminWebDeleteForm(t *testing.T) {
 
 	// 错误 Token、缺少 Token、跨站提交均被拒绝且不删除留言。
 	rec = postForm(url.Values{"token": {"wrong"}, "id": {"1"}}, "http://example.com")
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "管理 Token 错误") {
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "invalid admin token") {
 		t.Errorf("wrong token = %d %q", rec.Code, rec.Body.String())
 	}
 	rec = postForm(url.Values{"id": {"1"}}, "")
@@ -324,7 +324,7 @@ func TestAdminWebDeleteForm(t *testing.T) {
 		t.Errorf("missing token = %d, want 403", rec.Code)
 	}
 	rec = postForm(url.Values{"token": {token}, "id": {"1"}}, "http://evil.example")
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "跨站") {
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "cross-site request rejected") {
 		t.Errorf("cross-site admin delete = %d %q", rec.Code, rec.Body.String())
 	}
 	if count, _ := store.CountMessages(t.Context()); count != 3 {
@@ -413,7 +413,7 @@ func TestReadOnlyMode(t *testing.T) {
 
 	rec := doRequest(app, http.MethodGet, "/", nil, nil)
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "只读模式") || !strings.Contains(body, "锁定前写入的留言") || !strings.Contains(body, "发帖人：管理员") {
+	if rec.Code != http.StatusOK || !strings.Contains(body, "Read-only mode") || !strings.Contains(body, "锁定前写入的留言") || !strings.Contains(body, "Author: 管理员") {
 		t.Errorf("read-only index = %d, missing notice, message or author", rec.Code)
 	}
 	if strings.Contains(body, "<form") || strings.Contains(body, "<textarea") {
@@ -437,7 +437,7 @@ func TestReadOnlyMode(t *testing.T) {
 
 	rec = doRequest(app, http.MethodPost, "/messages", []byte(url.Values{"content": {"blocked"}}.Encode()),
 		map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "只读模式") {
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "board is read-only") {
 		t.Errorf("read-only form submit = %d %q", rec.Code, rec.Body.String())
 	}
 
@@ -454,7 +454,7 @@ func TestReadOnlyMode(t *testing.T) {
 	// 只读模式下管理页面隐藏删除表单与按钮，表单删除也被拒绝。
 	rec = doRequest(app, http.MethodGet, "/admin", nil, nil)
 	adminBody := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(adminBody, "只读模式") || !strings.Contains(adminBody, "不能删除留言") {
+	if rec.Code != http.StatusOK || !strings.Contains(adminBody, "Read-only mode") || !strings.Contains(adminBody, "messages cannot be deleted") {
 		t.Errorf("read-only admin page = %d, missing read-only notice", rec.Code)
 	}
 	if strings.Contains(adminBody, `action="/admin/delete"`) || strings.Contains(adminBody, `name="token"`) || strings.Contains(adminBody, `class="delete"`) {
@@ -463,7 +463,7 @@ func TestReadOnlyMode(t *testing.T) {
 	rec = doRequestWith(app, http.MethodPost, "/admin/delete",
 		[]byte(url.Values{"token": {"token"}, "id": {"1"}}.Encode()),
 		map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, nil)
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "只读模式") {
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "board is read-only") {
 		t.Errorf("read-only admin form delete = %d %q, want 403", rec.Code, rec.Body.String())
 	}
 	if count, _ := store.CountMessages(t.Context()); count != 1 {
@@ -533,7 +533,7 @@ func TestCSRFProtection(t *testing.T) {
 	rec := doRequestWith(app, http.MethodPost, "/messages",
 		[]byte(url.Values{"content": {"csrf form"}}.Encode()),
 		map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": "https://evil.example"}, nil)
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "跨站") {
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "cross-site request rejected") {
 		t.Errorf("cross-site form = %d %q", rec.Code, rec.Body.String())
 	}
 	if count, _ := store.CountMessages(t.Context()); int(count) != allowed {
@@ -580,7 +580,7 @@ func TestCSRFProtectionDisabledByConfig(t *testing.T) {
 			"Origin":         "https://evil.example",
 			"Sec-Fetch-Site": "cross-site",
 		}, nil)
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "管理 Token 错误") {
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "invalid admin token") {
 		t.Fatalf("admin wrong token with CSRF disabled = %d %q", rec.Code, rec.Body.String())
 	}
 	rec = doRequestWith(app, http.MethodPost, "/admin/delete",
@@ -672,7 +672,7 @@ func TestWriteRateLimit(t *testing.T) {
 		map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, func(req *http.Request) {
 			req.RemoteAddr = "192.0.2.1:1002"
 		})
-	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "提交过于频繁") {
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "rate limit exceeded") {
 		t.Errorf("limited form = %d %q", rec.Code, rec.Body.String())
 	}
 	requireRetryAfter(t, rec)
@@ -1023,7 +1023,7 @@ func TestEmbeddedAssetsSizeAndConstraints(t *testing.T) {
 	}
 
 	html := string(htmlBytes)
-	for _, want := range []string{`lang="zh-CN"`, `name="viewport"`, `href="/static/style.css"`, `action="/messages"`, `method="post"`, `name="content"`, `name="author"`, `href="/raw"`, `href="/api/messages"`, `href="/skill"`, `type="submit"`, `action="/admin/delete"`, `href="/admin"`} {
+	for _, want := range []string{`lang="en"`, `name="viewport"`, `href="/static/style.css"`, `action="/messages"`, `method="post"`, `name="content"`, `name="author"`, `href="/raw"`, `href="/api/messages"`, `href="/skill"`, `type="submit"`, `action="/admin/delete"`, `href="/admin"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("template missing %q", want)
 		}

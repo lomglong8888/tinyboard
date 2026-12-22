@@ -140,26 +140,26 @@ func (a *App) withReadLimit(next http.HandlerFunc) http.HandlerFunc {
 
 // admitWrite 是所有留言提交入口共用的只读检查、跨站检查与写入限流逻辑。
 func (a *App) admitWrite(w http.ResponseWriter, r *http.Request, api bool) bool {
-	reject := func(status int, en, zh string) {
+	reject := func(status int, message string) {
 		if api {
-			writeAPIError(w, status, en)
+			writeAPIError(w, status, message)
 		} else {
-			http.Error(w, zh, status)
+			http.Error(w, message, status)
 		}
 	}
 	if a.cfg.ReadOnly {
-		reject(http.StatusForbidden, "board is read-only", "当前为只读模式，不能发布留言。")
+		reject(http.StatusForbidden, "board is read-only")
 		return false
 	}
 	if a.cfg.CSRFProtection && isCrossSiteRequest(r) {
-		reject(http.StatusForbidden, "cross-site request rejected", "已拒绝跨站提交请求。")
+		reject(http.StatusForbidden, "cross-site request rejected")
 		return false
 	}
 	if a.writeLimiter != nil {
 		allowed, retry := a.writeLimiter.Allow(a.clientIP(r))
 		if !allowed {
 			w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds(retry)))
-			reject(http.StatusTooManyRequests, "rate limit exceeded", "提交过于频繁，请稍后再试。")
+			reject(http.StatusTooManyRequests, "rate limit exceeded")
 			return false
 		}
 	}
@@ -205,39 +205,26 @@ func (a *App) writeDBError(w http.ResponseWriter, r *http.Request, err error, op
 }
 
 type contentError struct {
-	en string
-	zh string
+	message string
 }
 
-func (e *contentError) Error() string { return e.en }
+func (e *contentError) Error() string { return e.message }
 
 // validateContent 统一校验所有入口的留言内容，返回规范化后的文本。
 func validateContent(raw string, maxLength int) (string, *contentError) {
 	if !utf8.ValidString(raw) {
-		return "", &contentError{
-			en: "content must be valid UTF-8",
-			zh: "留言必须是有效的 UTF-8 文本。",
-		}
+		return "", &contentError{message: "content must be valid UTF-8"}
 	}
 	content := strings.ReplaceAll(raw, "\r\n", "\n")
 	content = strings.ReplaceAll(content, "\r", "\n")
 	if strings.ContainsRune(content, '\x00') {
-		return "", &contentError{
-			en: "content must not contain NUL characters",
-			zh: "留言不能包含空字符。",
-		}
+		return "", &contentError{message: "content must not contain NUL characters"}
 	}
 	if strings.TrimSpace(content) == "" {
-		return "", &contentError{
-			en: "content must not be empty or whitespace-only",
-			zh: "留言不能为空或只有空白字符。",
-		}
+		return "", &contentError{message: "content must not be empty or whitespace-only"}
 	}
 	if utf8.RuneCountInString(content) > maxLength {
-		return "", &contentError{
-			en: fmt.Sprintf("content exceeds maximum length of %d characters", maxLength),
-			zh: fmt.Sprintf("留言不能超过 %d 个字符。", maxLength),
-		}
+		return "", &contentError{message: fmt.Sprintf("content exceeds maximum length of %d characters", maxLength)}
 	}
 	return content, nil
 }
@@ -246,27 +233,18 @@ func validateContent(raw string, maxLength int) (string, *contentError) {
 // 限制为单行纯文本，拒绝控制字符、双向控制符和超长名称。
 func validateAuthor(raw string) (string, *contentError) {
 	if !utf8.ValidString(raw) {
-		return "", &contentError{
-			en: "author must be valid UTF-8",
-			zh: "发帖人必须是有效的 UTF-8 文本。",
-		}
+		return "", &contentError{message: "author must be valid UTF-8"}
 	}
 	author := strings.TrimSpace(raw)
 	if author == "" {
 		return "", nil
 	}
 	if utf8.RuneCountInString(author) > maxAuthorLength {
-		return "", &contentError{
-			en: fmt.Sprintf("author exceeds maximum length of %d characters", maxAuthorLength),
-			zh: fmt.Sprintf("发帖人不能超过 %d 个字符。", maxAuthorLength),
-		}
+		return "", &contentError{message: fmt.Sprintf("author exceeds maximum length of %d characters", maxAuthorLength)}
 	}
 	for _, r := range author {
 		if unicode.IsControl(r) || isBidiControl(r) {
-			return "", &contentError{
-				en: "author must be single-line without control characters",
-				zh: "发帖人不能包含换行或控制字符。",
-			}
+			return "", &contentError{message: "author must be single-line without control characters"}
 		}
 	}
 	return author, nil
@@ -401,23 +379,23 @@ func (a *App) handlePostForm(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			http.Error(w, "请求体过大。", http.StatusRequestEntityTooLarge)
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 			return
 		}
 		if r.Context().Err() != nil {
 			return
 		}
-		http.Error(w, "无法解析表单。", http.StatusBadRequest)
+		http.Error(w, "invalid form submission", http.StatusBadRequest)
 		return
 	}
 	content, cerr := validateContent(r.PostForm.Get("content"), a.cfg.MaxLength)
 	if cerr != nil {
-		http.Error(w, cerr.zh, http.StatusBadRequest)
+		http.Error(w, cerr.message, http.StatusBadRequest)
 		return
 	}
 	author, aerr := validateAuthor(r.PostForm.Get("author"))
 	if aerr != nil {
-		http.Error(w, aerr.zh, http.StatusBadRequest)
+		http.Error(w, aerr.message, http.StatusBadRequest)
 		return
 	}
 	msg, err := a.store.CreateMessage(r.Context(), content, author)
@@ -558,7 +536,7 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 				b.WriteString("] ")
 				b.WriteString(m.CreatedAt)
 				if m.Author != "" {
-					b.WriteString(" 发帖人: ")
+					b.WriteString(" Author: ")
 					b.WriteString(sanitizeForTerminal(m.Author))
 				}
 				b.WriteByte('\n')
@@ -657,11 +635,11 @@ type createInput struct {
 func (a *App) validateForAPI(rawContent, rawAuthor string) (createInput, *apiInputError) {
 	content, cerr := validateContent(rawContent, a.cfg.MaxLength)
 	if cerr != nil {
-		return createInput{}, &apiInputError{status: http.StatusBadRequest, msg: cerr.en}
+		return createInput{}, &apiInputError{status: http.StatusBadRequest, msg: cerr.message}
 	}
 	author, aerr := validateAuthor(rawAuthor)
 	if aerr != nil {
-		return createInput{}, &apiInputError{status: http.StatusBadRequest, msg: aerr.en}
+		return createInput{}, &apiInputError{status: http.StatusBadRequest, msg: aerr.message}
 	}
 	return createInput{Content: content, Author: author}, nil
 }
@@ -914,33 +892,33 @@ func (a *App) handleAdminDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.cfg.CSRFProtection && isCrossSiteRequest(r) {
-		http.Error(w, "已拒绝跨站提交请求。", http.StatusForbidden)
+		http.Error(w, "cross-site request rejected", http.StatusForbidden)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			http.Error(w, "请求体过大。", http.StatusRequestEntityTooLarge)
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 			return
 		}
 		if r.Context().Err() != nil {
 			return
 		}
-		http.Error(w, "无法解析表单。", http.StatusBadRequest)
+		http.Error(w, "invalid form submission", http.StatusBadRequest)
 		return
 	}
 	if !a.adminTokenMatches(r.PostForm.Get("token")) {
-		http.Error(w, "管理 Token 错误。", http.StatusForbidden)
+		http.Error(w, "invalid admin token", http.StatusForbidden)
 		return
 	}
 	if a.cfg.ReadOnly {
-		http.Error(w, "当前为只读模式，不能删除留言。", http.StatusForbidden)
+		http.Error(w, "board is read-only", http.StatusForbidden)
 		return
 	}
 	id, ok := parseMessageID(r.PostForm.Get("id"))
 	if !ok {
-		http.Error(w, "留言编号无效。", http.StatusBadRequest)
+		http.Error(w, "invalid message id", http.StatusBadRequest)
 		return
 	}
 	page, err := parsePageParam(r.PostForm.Get("page"))
@@ -953,7 +931,7 @@ func (a *App) handleAdminDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !deleted {
-		http.Error(w, "留言不存在。", http.StatusNotFound)
+		http.Error(w, "message not found", http.StatusNotFound)
 		return
 	}
 	location := "/admin"

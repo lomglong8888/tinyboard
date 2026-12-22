@@ -222,7 +222,7 @@ func TestAuthorSubmissionDisplayAndRaw(t *testing.T) {
 		t.Error("index page contains unescaped author script (stored XSS)")
 	}
 	for _, want := range []string{
-		`name="author"`, `maxlength="50"`, "发帖人：&lt;script&gt;alert(", ">匿名</span>",
+		`name="author"`, `maxlength="50"`, "Author: &lt;script&gt;alert(", ">Anonymous</span>",
 		"带签名的留言", "匿名留言",
 	} {
 		if !strings.Contains(body, want) {
@@ -242,7 +242,7 @@ func TestAuthorSubmissionDisplayAndRaw(t *testing.T) {
 		t.Errorf("anonymous message should omit author field: %s", rec.Body.String())
 	}
 
-	wantRaw := fmt.Sprintf("[1] %s 发帖人: %s\n带签名的留言\n\n[2] %s\n匿名留言\n\n",
+	wantRaw := fmt.Sprintf("[1] %s Author: %s\n带签名的留言\n\n[2] %s\n匿名留言\n\n",
 		msgs[0].CreatedAt, xssAuthor, msgs[1].CreatedAt)
 	rec = doRequest(app, http.MethodGet, "/raw", nil, nil)
 	if rec.Code != http.StatusOK || rec.Body.String() != wantRaw {
@@ -597,7 +597,7 @@ func TestEmptyBoardEndpoints(t *testing.T) {
 		t.Errorf("empty count = %d %q", rec.Code, rec.Body.String())
 	}
 	rec = doRequest(app, http.MethodGet, "/", nil, nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "暂无留言") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "No messages yet.") {
 		t.Errorf("empty index = %d, body lacks empty notice", rec.Code)
 	}
 }

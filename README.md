@@ -62,14 +62,14 @@ make build
 - `GET /`：留言板首页，按时间从新到旧排列，每页默认 50 条
 - `GET /?page=2`：翻页；非法页码返回 `400`
 - 提交表单 `POST /messages`：提交字段 `content` 与可选的 `author`；成功后返回 `303 See Other` 到 `/?page=1#m-<id>`（Post/Redirect/Get）
-- 主页面只包含标题、可选发帖人输入框、多行输入框、提交按钮、留言列表、分页以及 Raw / JSON / Skill 入口；配置管理 Token 后右上角额外显示“管理”入口
+- 主页面只包含标题、可选发帖人输入框、多行输入框、提交按钮、留言列表、分页以及 Raw / JSON / Skill 入口；配置管理 Token 后右上角额外显示 `Admin` 入口
 - `GET /skill`：以 HTML 页面展示嵌入二进制的 TinyBoard API Skill 原文（内容自动 HTML 转义）；`GET /skill.md` 返回原始 Markdown，Content-Type 为 `text/markdown; charset=utf-8`
-- `GET /admin`：网页管理页，仅在配置 `BOARD_ADMIN_TOKEN` 后可访问；显示管理 Token 输入框和每条留言的“删除”按钮，未配置 Token 时返回 `404`
+- `GET /admin`：网页管理页，仅在配置 `BOARD_ADMIN_TOKEN` 后可访问；显示 `Admin token` 输入框和每条留言的 `Delete` 按钮，未配置 Token 时返回 `404`
 - 网页提交删除 `POST /admin/delete`：表单字段 `token`、`id`、`page`；校验 Token 与跨站来源后删除，成功以 `303` 返回 `/admin`（保留页码），只读模式下隐藏删除控件并拒绝提交
-- 发帖人留空即为匿名留言；填写后显示为 `发帖人：名称`，留空显示 `匿名`
+- 发帖人留空即为匿名留言；填写后显示为 `Author: 名称`，留空显示 `Anonymous`
 - 留言在 HTML 中始终经过 `html/template` 自动转义，换行与空格由 CSS `white-space: pre-wrap` 保留
 - 静态样式通过 `GET /static/style.css` 提供，已嵌入二进制
-- 默认界面语言为简体中文，无第三方字体、CDN、统计脚本、动画或渐变
+- 界面语言为英文（`lang="en"`），无第三方字体、CDN、统计脚本、动画或渐变
 
 ## 纯文本接口
 
@@ -81,14 +81,14 @@ make build
 [1] 2026-12-21T10:00:00Z
 第一条留言
 
-[2] 2026-12-21T10:05:00Z 发帖人: 小明
+[2] 2026-12-21T10:05:00Z Author: 小明
 服务器维护通知
 ```
 
 - `Content-Type: text/plain; charset=utf-8`
 - 不输出 HTML、ANSI 颜色、广告或无关信息
 - 默认不截断历史，保留留言换行
-- 匿名留言头行保持 `[id] 时间` 格式不变；带发帖人时头行追加 ` 发帖人: <name>`，解析 `/raw` 的程序应允许头行时间后出现这段可选后缀
+- 匿名留言头行保持 `[id] 时间` 格式不变；带发帖人时头行追加 ` Author: <name>`，解析 `/raw` 的程序应允许头行时间后出现这段可选后缀
 - 使用 keyset 分批查询并流式输出（每批 128 条），每批查询结束后立即释放数据库读快照，不会把全部数据一次性读入内存；客户端断开或请求取消后停止后续批次
 - 终端安全处理：换行与制表符保留，其他 C0/C1 控制字符及双向文本控制符替换为 `U+FFFD`；JSON 接口仍保留原始文本
 - `GET /raw?format=content` 只输出正文，不包含编号、时间或发帖人；每条正文后跟一个空行（`\n\n`）作为分隔
@@ -193,14 +193,14 @@ curl -fsS -X POST http://127.0.0.1:8080/api/messages \
 #### 网页端删帖
 
 1. 设置环境变量 `BOARD_ADMIN_TOKEN` 并重启服务，例如 `BOARD_ADMIN_TOKEN="$(openssl rand -hex 32)" ./tinyboard`
-2. 打开 <http://127.0.0.1:8080/admin>，或点击主页面右上角的“管理”入口
-3. 在“管理 Token”输入框中填入 Token，然后点击对应留言右侧的“删除”按钮
+2. 打开 <http://127.0.0.1:8080/admin>，或点击主页面右上角的 `Admin` 入口
+3. 在 `Admin token` 输入框中填入 Token，然后点击对应留言右侧的 `Delete` 按钮
 
 说明：
 
 - 纯 HTML 表单实现，不需要 JavaScript，也不使用 Cookie 或会话
 - Token 通过 `POST /admin/delete` 的请求体提交，不进入 URL、页面 HTML、Cookie 或日志；每次删除都要重新输入 Token
-- 管理页不提供读取或显示 Token 的能力，也不显示已配置的 Token；配置了 Token 后主页面会显示“管理”入口（隐藏 URL 不构成安全边界，安全性来自 Token）
+- 管理页不提供读取或显示 Token 的能力，也不显示已配置的 Token；配置了 Token 后主页面会显示 `Admin` 入口（隐藏 URL 不构成安全边界，安全性来自 Token）
 - 网页删除与 API 删除共用同一管理 Token，并同样执行跨站来源检查、SHA-256 + `subtle.ConstantTimeCompare` 校验和只读模式限制
 - 删除成功返回 `303 See Other` 回到 `/admin`（保留当前页码）；Token 错误返回 `403`，留言不存在返回 `404`，编号非法返回 `400`，只读模式返回 `403` 且不删除
 - 管理员删除不受公开提交限流影响
@@ -533,7 +533,7 @@ Docker / Compose 恢复：停止容器后把备份文件放入 `tinyboard-data` 
 11. **接口语义细节**：`/api/messages` 忽略 `format` 参数；`limit` 没有上限值，极大值等价于不限制；`/api/messages/latest` 在空库时与 `/latest` 一样返回 `204`。默认 `BOARD_READ_RATE_LIMIT=20/s` 的突发量由配置自动计算为约 2 秒的量。
 12. **部署文件验证范围**：如上一节所述，Compose、OpenRC、Caddy、Nginx 未在当前环境实际运行，首次上线前请结合目标发行版做配置检查（例如 `nginx -t`、`caddy validate`、`docker compose config`）。
 13. **发帖人不做身份认证**：`author` 只是留言者自填的显示名称，不验证真实性、不要求唯一、不防止冒用，任何人都可以填写任意名称。它不应被当作可信身份；限流、删除权限等安全机制也不依赖发帖人。
-14. **`/raw` 头行兼容性**：带发帖人的留言会在 `[id] 时间` 后追加 ` 发帖人: <name>`。若既有脚本严格按两个空格分隔字段解析头行，需要兼容这段可选后缀；匿名留言格式保持不变。
+14. **`/raw` 头行兼容性**：带发帖人的留言会在 `[id] 时间` 后追加 ` Author: <name>`。若既有脚本严格按两个空格分隔字段解析头行，需要兼容这段可选后缀；匿名留言格式保持不变。
 
 ## 项目结构
 
