@@ -178,9 +178,9 @@ func TestIndexRendersMarkdownMathAndHighlighting(t *testing.T) {
 		`<span class="math-inline" data-tex="E = mc^2">`,
 		`class="chroma"`,
 		`href="/static/katex/katex.min.css"`,
-		`href="/static/style.css?v=1.0.0"`,
+		`href="/static/style.css?v=` + version + `"`,
 		`src="/static/katex/katex.min.js" defer`,
-		`src="/static/math.js?v=1.0.0" defer`,
+		`src="/static/math.js?v=` + version + `" defer`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("index page missing %q", want)

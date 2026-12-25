@@ -17,7 +17,7 @@ TinyBoard 是一个用 Go 编写的极简匿名留言板，也是一个适合人
 
 ```sh
 # 编译：生成静态链接的 tinyboard
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o tinyboard .
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o tinyboard .
 
 # 直接启动，默认监听 127.0.0.1:8080，数据写入 ./data/board.db
 ./tinyboard
@@ -26,7 +26,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o tinyb
 make build
 ./tinyboard
 
-./tinyboard --version    # tinyboard 1.0.0
+./tinyboard --version    # tinyboard 1.1.0
 ./tinyboard --help
 ```
 
@@ -317,12 +317,12 @@ docker compose down       # 数据保留在命名卷中
 或直接构建运行：
 
 ```sh
-docker build -t tinyboard:1.0.0 .
+docker build -t tinyboard:1.1.0 .
 docker run -d --name tinyboard \
   -p 127.0.0.1:8080:8080 \
   -v tinyboard-data:/data \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-  tinyboard:1.0.0
+  tinyboard:1.1.0
 ```
 
 - 多阶段构建：`golang:1.27-alpine` 编译，运行阶段为 `alpine:3.22`
@@ -367,8 +367,8 @@ BOARD_TRUSTED_PROXIES=127.0.0.1/32,::1/128
 ### 跨平台编译
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o tinyboard-linux-amd64 .
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o tinyboard-linux-arm64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o tinyboard-linux-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o tinyboard-linux-arm64 .
 # 或
 make release
 ```
@@ -465,7 +465,7 @@ Docker / Compose 恢复：停止容器后把备份文件放入 `tinyboard-data` 
 | `go test -cover ./... -count=1` | 通过，语句覆盖率 78.2% |
 | `CGO_ENABLED=1 go test -race ./... -count=1` | 通过（2.759s），无数据竞争 |
 | `go build ./...` | 通过 |
-| `make build` | 通过，生成静态二进制；`./tinyboard --version` 输出 `tinyboard 1.0.0` |
+| `make build` | 通过，生成静态二进制；`./tinyboard --version` 输出 `tinyboard 1.1.0` |
 | `TINYBOARD_STRESS=1 go test -run TestConcurrentStress -count=1 -v .` | 通过 |
 
 已覆盖的场景包括：三种提交格式；匿名与自定义发帖人、发帖人首尾空白裁剪、50 字符边界、换行/控制字符/双向控制符/非法 UTF-8 拒绝、作者字段 XSS 转义、`/raw?format=content` 不包含作者；中文、Emoji、多行文本；空白、超长（按码点计数）、非法 UTF-8、NUL；HTML/XSS 转义；SQL 注入输入；`/raw` 各查询参数与终端控制字符净化；`/latest` 与空库 204；`/api/messages*` 全部接口与 JSON 404/405；增量读取、分页、排序、超过 128 条的多批次流式输出；Markdown/GFM 渲染、原始 HTML 丢弃、危险链接过滤、围栏代码块 Chroma 高亮、KaTeX 公式分隔符（含代码块内 `$` 与金额误判保护）、公式转义与占位符冲突、ASCII 缩进保留、`/raw` 纯文本转换（表格对齐、常见 LaTeX→Unicode）、KaTeX 静态资源路由与缓存版本参数；Skill 页面与 `/skill.md` 原始内容、首页 Skill 入口、嵌入技能与 `.trae/skills/tinyboard-api/SKILL.md` 同步校验、技能页不含脚本或管理 Token；数据库持久化、重启与 v1→v2 迁移/版本保护、损坏库不被修改；并发写入与读取；请求取消；限流、过期清理、条目上限、可信代理与 IPv6；管理员 API 鉴权与 ID 不复用；网页管理删帖（Token 未配置禁用、错误/缺失 Token、跨站提交、只读模式、分页回跳、管理页不泄露 Token）；只读模式；CSRF；安全响应头；panic 恢复；日志不泄漏正文/IP/Token；在线备份、备份不覆盖、恢复演练与写入并发时的备份快照。

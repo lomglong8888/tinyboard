@@ -17,7 +17,7 @@ import (
 )
 
 // version 可在构建时通过 -ldflags "-X main.version=x.y.z" 覆盖。
-var version = "1.0.0"
+var version = "1.1.0"
 
 const (
 	startupTimeout  = 10 * time.Second

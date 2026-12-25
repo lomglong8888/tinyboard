@@ -28,7 +28,7 @@ func TestSkillPageAndMarkdown(t *testing.T) {
 		t.Errorf("GET /skill Content-Type = %q", got)
 	}
 	for _, want := range []string{
-		`lang="en"`, `href="/static/style.css?v=1.0.0"`, `href="/"`, `href="/skill.md"`,
+		`lang="en"`, `href="/static/style.css?v=` + version + `"`, `href="/"`, `href="/skill.md"`,
 		`class="content skill"`, "TinyBoard API Skill", "name: tinyboard-api", "GET /api/messages",
 		"id &gt; X", "Do not use for TinyBoard source development",
 	} {

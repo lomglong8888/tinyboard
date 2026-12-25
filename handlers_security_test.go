@@ -46,7 +46,7 @@ func TestBrowserFormPRGStoredXSSAndSQLInjection(t *testing.T) {
 	if strings.Contains(strings.ToLower(body), "<script") || strings.Contains(body, "<img") {
 		// 页面只允许加载本地的 KaTeX 与数学渲染脚本，留言中的原始 HTML 必须被 Markdown 渲染器丢弃。
 		body = strings.ReplaceAll(body, `<script src="/static/katex/katex.min.js" defer></script>`, "")
-		body = strings.ReplaceAll(body, `<script src="/static/math.js?v=1.0.0" defer></script>`, "")
+		body = strings.ReplaceAll(body, `<script src="/static/math.js?v=`+version+`" defer></script>`, "")
 		if strings.Contains(strings.ToLower(body), "<script") || strings.Contains(body, "<img") {
 			t.Error("index page contains unescaped script/img tag (stored XSS)")
 		}
