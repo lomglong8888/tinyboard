@@ -1,5 +1,5 @@
 APP := tinyboard
-VERSION ?= 1.1.0
+VERSION ?= 1.1.1
 # 优先使用 PATH 中的 go；若不存在则回退到工作目录内的 buildenv 工具链。
 GO ?= $(shell command -v go 2>/dev/null || echo $(CURDIR)/buildenv/go/bin/go)
 LDFLAGS := -s -w -X main.version=$(VERSION)

@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/static/style.css?v={{.AssetVersion}}">
 <script src="/static/katex/katex.min.js" defer></script>
 <script src="/static/math.js?v={{.AssetVersion}}" defer></script>
+<script src="/static/admin.js?v={{.AssetVersion}}" defer></script>
 </head>
 <body>
 <main>
@@ -30,7 +31,8 @@
 <label for="admin-token">Admin token</label>
 <input id="admin-token" name="token" type="password" placeholder="Enter admin token, then click Delete next to a message" autocomplete="off" required>
 </div>
-<p class="hint admin-hint">Admin mode: deletions take effect immediately. The token is not stored in cookies or on this page.</p>
+<p class="hint admin-hint">Admin mode: deletions take effect immediately. The token stays in this field while you delete, and is not stored in cookies or on this page.</p>
+<p id="admin-status" class="hint admin-hint" role="status" aria-live="polite"></p>
 </form>
 {{end}}
 {{else if not .ReadOnly}}

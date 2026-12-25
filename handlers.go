@@ -24,7 +24,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed templates/index.html templates/skill.html static/style.css static/math.js static/favicon.svg static/favicon.ico static/katex skill/SKILL.md
+//go:embed templates/index.html templates/skill.html static/style.css static/math.js static/admin.js static/favicon.svg static/favicon.ico static/katex skill/SKILL.md
 var assets embed.FS
 
 const (
@@ -41,10 +41,10 @@ type App struct {
 	logger       *slog.Logger
 	tmpl         *template.Template
 	markdown     *markdownRenderer
-	plain        *plainRenderer
 	styleCSS     []byte
 	highlightCSS []byte
 	mathJS       []byte
+	adminJS      []byte
 	katexFS      fs.FS
 	faviconSVG   []byte
 	faviconICO   []byte
@@ -63,7 +63,6 @@ func NewApp(cfg Config, store *Store, logger *slog.Logger) (*App, error) {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	md := newMarkdownRenderer()
-	plain := newPlainRenderer()
 	funcs := template.FuncMap{
 		"markdown": func(s string) template.HTML { return md.Render(s) },
 	}
@@ -82,6 +81,10 @@ func NewApp(cfg Config, store *Store, logger *slog.Logger) (*App, error) {
 	mathJS, err := assets.ReadFile("static/math.js")
 	if err != nil {
 		return nil, fmt.Errorf("read embedded math script: %w", err)
+	}
+	adminJS, err := assets.ReadFile("static/admin.js")
+	if err != nil {
+		return nil, fmt.Errorf("read embedded admin script: %w", err)
 	}
 	katexFS, err := fs.Sub(assets, "static/katex")
 	if err != nil {
@@ -106,10 +109,10 @@ func NewApp(cfg Config, store *Store, logger *slog.Logger) (*App, error) {
 		logger:       logger,
 		tmpl:         tmpl,
 		markdown:     md,
-		plain:        plain,
 		styleCSS:     styleCSS,
 		highlightCSS: highlightCSS,
 		mathJS:       mathJS,
+		adminJS:      adminJS,
 		katexFS:      katexFS,
 		faviconSVG:   faviconSVG,
 		faviconICO:   faviconICO,
@@ -159,6 +162,7 @@ func (a *App) buildMux() *http.ServeMux {
 	mux.HandleFunc("GET /static/style.css", a.handleStyle)
 	mux.HandleFunc("GET /static/highlight.css", a.handleHighlightCSS)
 	mux.HandleFunc("GET /static/math.js", a.handleMathJS)
+	mux.HandleFunc("GET /static/admin.js", a.handleAdminJS)
 	mux.HandleFunc("GET /static/katex/{path...}", a.handleKatexAsset)
 	mux.HandleFunc("GET /static/favicon.svg", a.handleFaviconSVG)
 	mux.HandleFunc("GET /favicon.ico", a.handleFaviconICO)
@@ -576,9 +580,8 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 	streamErr := a.store.StreamMessages(r.Context(), params.query, func(batch []Message) error {
 		var b strings.Builder
 		for _, m := range batch {
-			plain := sanitizeForTerminal(a.plain.Render(m.Content))
 			if contentOnly {
-				b.WriteString(plain)
+				b.WriteString(sanitizeForTerminal(m.Content))
 			} else {
 				b.WriteByte('[')
 				b.WriteString(strconv.FormatInt(m.ID, 10))
@@ -589,7 +592,7 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 					b.WriteString(sanitizeForTerminal(m.Author))
 				}
 				b.WriteByte('\n')
-				b.WriteString(plain)
+				b.WriteString(sanitizeForTerminal(m.Content))
 			}
 			b.WriteString("\n\n")
 		}
@@ -1121,6 +1124,15 @@ func (a *App) handleMathJS(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(a.mathJS); err != nil {
 		a.logger.Debug("write math script failed", "error", err)
+	}
+}
+
+func (a *App) handleAdminJS(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(a.adminJS); err != nil {
+		a.logger.Debug("write admin script failed", "error", err)
 	}
 }
 

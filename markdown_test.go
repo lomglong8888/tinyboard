@@ -186,21 +186,10 @@ func TestIndexRendersMarkdownMathAndHighlighting(t *testing.T) {
 			t.Errorf("index page missing %q", want)
 		}
 	}
-	// /raw 将 Markdown 转为可读纯文本，而 JSON API 保留原始 Markdown。
+	// 原始纯文本接口不受 Markdown 渲染影响。
 	rec = doRequest(app, "GET", "/raw?format=content", nil, nil)
-	rawPlain := rec.Body.String()
-	if !strings.Contains(rawPlain, `粗体 E = mc²`) || !strings.Contains(rawPlain, `print("hi")`) {
-		t.Errorf("/raw plain text mismatch: %q", rawPlain)
-	}
-	for _, forbidden := range []string{"**", "$E = mc^2$", "```"} {
-		if strings.Contains(rawPlain, forbidden) {
-			t.Errorf("/raw still contains %q: %q", forbidden, rawPlain)
-		}
-	}
-	rec = doRequest(app, "GET", "/api/messages", nil, nil)
-	msgs := decodeMessages(t, rec.Body.Bytes())
-	if len(msgs) != 1 || msgs[0].Content != body {
-		t.Errorf("API message content changed: %#v", msgs)
+	if !strings.Contains(rec.Body.String(), body) {
+		t.Errorf("/raw content changed: %q", rec.Body.String())
 	}
 }
 
@@ -216,6 +205,7 @@ func TestKatexStaticAssets(t *testing.T) {
 		{"/static/katex/katex.min.css", "text/css; charset=utf-8", ".katex"},
 		{"/static/katex/fonts/KaTeX_Main-Regular.woff2", "font/woff2", ""},
 		{"/static/math.js", "text/javascript; charset=utf-8", "data-tex"},
+		{"/static/admin.js", "text/javascript; charset=utf-8", "admin-form"},
 		{"/static/highlight.css", "text/css; charset=utf-8", ".chroma"},
 	}
 	for _, tc := range cases {

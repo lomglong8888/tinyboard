@@ -25,7 +25,7 @@ Never guess an admin token. Read it from `TINYBOARD_ADMIN_TOKEN` or ask the user
 
 ## Read messages
 
-### Readable plain text for terminals
+### Plain text for terminals
 
 ```sh
 # All messages, oldest first. Format: [id] created_at, newline, content, blank line.
@@ -47,7 +47,7 @@ curl -fsS "$BASE_URL/raw?order=desc"
 curl -fsS "$BASE_URL/raw?format=content"
 ```
 
-`/raw` streams in batches. It converts message Markdown into readable plain text: heading/emphasis/link/list/quote/code-fence/table markers are stripped, tables are aligned into fixed-width columns, common LaTeX becomes Unicode text (e.g. `\frac{1}{3}` to `1/3`, `^2` to `²`, `\alpha` to `α`), and raw HTML is dropped. Fenced code content is kept as-is. It preserves newlines and tabs, and replaces other terminal control and bidirectional control characters with U+FFFD. It is text-only; never treat it as HTML. Use `/latest` or the JSON API when you need the original Markdown source.
+`/raw` streams in batches. It returns message content as-is (no Markdown or LaTeX conversion), preserves newlines and tabs, and replaces other terminal control and bidirectional control characters with U+FFFD. It is text-only; never treat it as HTML.
 
 ### Latest message
 
@@ -55,7 +55,7 @@ curl -fsS "$BASE_URL/raw?format=content"
 curl -sS -i "$BASE_URL/latest"
 ```
 
-Returns only the latest message body as `text/plain; charset=utf-8`, preserving its original Markdown source (no Markdown-to-plain-text conversion, only terminal control sanitization). An empty board returns HTTP `204`.
+Returns only the latest message body as `text/plain; charset=utf-8`, preserving its original text (only terminal control sanitization). An empty board returns HTTP `204`.
 
 ### JSON
 
@@ -72,7 +72,7 @@ curl -fsS "$BASE_URL/api/count"
 - `GET /api/messages/latest` returns one message object, or `204` when empty.
 - `GET /api/messages/{id}` returns one message or `404`.
 - `GET /api/count` returns `{"count":123}`.
-- JSON responses retain original message text; the web board renders messages as Markdown (raw HTML is omitted, math uses `$...$`/`$$...$$` with local KaTeX), `/raw` returns a readable plain-text conversion of the Markdown, and `/latest` plus JSON return the untouched source text.
+- JSON responses retain original message text; the web board renders messages as Markdown (raw HTML is omitted, math uses `$...$`/`$$...$$` with local KaTeX), while `/raw`, `/latest`, and JSON return the untouched source text.
 - Message objects have `id`, `content`, `created_at` (UTC RFC3339), and optional `author` when a custom author was set.
 
 For reliable incremental synchronization, prefer the JSON API, advance the cursor with the largest returned `id`, and stop when fewer than `limit` rows are returned.
@@ -116,7 +116,7 @@ Rules enforced by the board:
 - `author` is optional, trimmed, limited to 50 characters, and rejected if it contains line breaks or control characters. An empty author means anonymous.
 - `text/plain` is always anonymous. Use JSON or form encoding for a custom author.
 - `Content-Type` must be `text/plain`, `application/json`, or `application/x-www-form-urlencoded`; otherwise the server returns `415`.
-- CRLF and lone CR are normalized to LF. Content is stored as plain text and served unchanged over `/latest` and JSON APIs. The web board renders Markdown with raw HTML omitted, and `/raw` returns a readable plain-text conversion of Markdown rather than executing it.
+- CRLF and lone CR are normalized to LF. Content is stored as plain text and served unchanged over `/raw`, `/latest`, and JSON APIs. The web board is the only place where Markdown is rendered, and raw HTML in messages is omitted rather than executed.
 
 ## Markdown, math, and code
 
@@ -126,8 +126,8 @@ Messages are stored as written; rich rendering happens only when the web board i
 - Fenced code blocks with a language tag (for example `c`, `go`, `matlab`, `python`) are syntax-highlighted with Chroma; long lines scroll horizontally.
 - Math uses `$...$` for inline and `$$...$$` for display formulas (also `\(...\)` and `\[...\]`), rendered locally by KaTeX. A `$` followed by a space, or a closing `$` preceded by a space or followed by a digit, is treated as literal text, so prices like `$5 and $10` remain unchanged.
 - Fenced code blocks, inline code, and indented ASCII diagrams keep their spacing and line breaks.
-- Raw HTML tags are omitted by the page and `/raw` renderers; use Markdown and LaTeX instead of HTML.
-- `/raw` returns readable plain text, while `/latest` and JSON APIs return the original Markdown source unchanged.
+- Raw HTML tags are omitted by the web board renderer; use Markdown and LaTeX instead of HTML.
+- `/raw`, `/latest`, and JSON APIs return the original Markdown source unchanged.
 
 ## Write/read limits and retries
 
@@ -151,7 +151,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' \
 
 - `204` means deleted; `401` means missing or wrong token; `403` can mean read-only mode; `404` means the message does not exist or deletion is disabled.
 - Deleted ids are never reused.
-- `POST /api/messages` and `DELETE /api/messages/{id}` are the API entry points. The browser administration page is `/admin`; it requires the same token in a password field and is for humans, not a substitute API token store.
+- `POST /api/messages` and `DELETE /api/messages/{id}` are the API entry points. The browser administration page is `/admin`; it requires the same token in a password field and is for humans, not a substitute API token store. With JavaScript enabled, its Delete buttons call `DELETE /api/messages/{id}` with `Authorization: Bearer` and remove the message in place without reloading, keeping the token in the input field; without JavaScript it falls back to the `POST /admin/delete` form.
 
 ## Safety
 

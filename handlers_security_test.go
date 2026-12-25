@@ -47,6 +47,7 @@ func TestBrowserFormPRGStoredXSSAndSQLInjection(t *testing.T) {
 		// 页面只允许加载本地的 KaTeX 与数学渲染脚本，留言中的原始 HTML 必须被 Markdown 渲染器丢弃。
 		body = strings.ReplaceAll(body, `<script src="/static/katex/katex.min.js" defer></script>`, "")
 		body = strings.ReplaceAll(body, `<script src="/static/math.js?v=`+version+`" defer></script>`, "")
+		body = strings.ReplaceAll(body, `<script src="/static/admin.js?v=`+version+`" defer></script>`, "")
 		if strings.Contains(strings.ToLower(body), "<script") || strings.Contains(body, "<img") {
 			t.Error("index page contains unescaped script/img tag (stored XSS)")
 		}
@@ -61,7 +62,7 @@ func TestBrowserFormPRGStoredXSSAndSQLInjection(t *testing.T) {
 		}
 	}
 
-	// /raw 把 Markdown 转成可读纯文本：原始 HTML 被丢弃，只保留可读文字，Content-Type 为 text/plain 且 nosniff。
+	// 纯文本 /raw 原样输出标签，但 Content-Type 为 text/plain 且 nosniff，浏览器不会执行。
 	rec = doRequest(app, http.MethodGet, "/raw", nil, nil)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
 		t.Errorf("/raw = %d %q", rec.Code, rec.Header().Get("Content-Type"))
@@ -69,14 +70,8 @@ func TestBrowserFormPRGStoredXSSAndSQLInjection(t *testing.T) {
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Error("/raw missing nosniff")
 	}
-	rawBody := rec.Body.String()
-	for _, forbidden := range []string{"<script", "<img", "onerror="} {
-		if strings.Contains(strings.ToLower(rawBody), forbidden) {
-			t.Errorf("/raw contains raw HTML %q: %q", forbidden, rawBody)
-		}
-	}
-	if !strings.Contains(rawBody, `& "quoted"`) {
-		t.Errorf("/raw missing readable plain text content: %q", rawBody)
+	if !strings.Contains(rec.Body.String(), xss) {
+		t.Errorf("/raw did not preserve plain text content: %q", rec.Body.String())
 	}
 
 	// JSON 接口返回转义后的合法 JSON，解码后仍是原始字符串。
@@ -835,7 +830,7 @@ func assertSecurityHeaders(t *testing.T, h http.Header) {
 			t.Errorf("header %s = %q, want %q", name, got, want)
 		}
 	}
-	if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "img-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+	if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "img-src 'self'") || !strings.Contains(csp, "connect-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Errorf("Content-Security-Policy = %q", csp)
 	}
 	if got := h.Get("Access-Control-Allow-Origin"); got != "" {
@@ -1079,7 +1074,8 @@ func TestEmbeddedAssetsSizeAndConstraints(t *testing.T) {
 		`lang="en"`, `name="viewport"`, `href="/static/style.css?v={{.AssetVersion}}"`, `action="/messages"`, `method="post"`,
 		`name="content"`, `name="author"`, `href="/raw"`, `href="/api/messages"`, `href="/skill"`, `type="submit"`,
 		`action="/admin/delete"`, `href="/admin"`, `href="/static/katex/katex.min.css"`, `href="/static/highlight.css?v={{.AssetVersion}}"`,
-		`src="/static/katex/katex.min.js" defer`, `src="/static/math.js?v={{.AssetVersion}}" defer`, `{{markdown .Content}}`,
+		`src="/static/katex/katex.min.js" defer`, `src="/static/math.js?v={{.AssetVersion}}" defer`,
+		`src="/static/admin.js?v={{.AssetVersion}}" defer`, `{{markdown .Content}}`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("template missing %q", want)
