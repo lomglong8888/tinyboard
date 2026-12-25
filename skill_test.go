@@ -28,7 +28,7 @@ func TestSkillPageAndMarkdown(t *testing.T) {
 		t.Errorf("GET /skill Content-Type = %q", got)
 	}
 	for _, want := range []string{
-		`lang="en"`, `href="/static/style.css"`, `href="/"`, `href="/skill.md"`,
+		`lang="en"`, `href="/static/style.css?v=1.0.0"`, `href="/"`, `href="/skill.md"`,
 		`class="content skill"`, "TinyBoard API Skill", "name: tinyboard-api", "GET /api/messages",
 		"id &gt; X", "Do not use for TinyBoard source development",
 	} {
@@ -85,7 +85,7 @@ func TestSkillTemplateConstraints(t *testing.T) {
 		t.Fatalf("read skill template: %v", err)
 	}
 	html := string(htmlBytes)
-	for _, want := range []string{`lang="en"`, `name="viewport"`, `href="/static/style.css"`, `href="/skill.md"`, `{{.Skill}}`} {
+	for _, want := range []string{`lang="en"`, `name="viewport"`, `href="/static/style.css?v={{.AssetVersion}}"`, `href="/skill.md"`, `{{.Skill}}`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("skill template missing %q", want)
 		}

@@ -58,6 +58,16 @@ type Store struct {
 	writeSem chan struct{}
 }
 
+// sqliteFileURI 生成跨平台的 SQLite file URI。
+// Windows 绝对路径以盘符开头，需要补前导斜杠，否则会被解析为 file:C:/... 并报 invalid uri authority。
+func sqliteFileURI(path string, query url.Values) string {
+	slash := filepath.ToSlash(path)
+	if !strings.HasPrefix(slash, "/") {
+		slash = "/" + slash
+	}
+	return (&url.URL{Scheme: "file", Path: slash, RawQuery: query.Encode()}).String()
+}
+
 // sqliteDSN 生成应用连接使用的 file URI，所有连接都会应用相同的 PRAGMA。
 func sqliteDSN(path string) (string, error) {
 	abs, err := filepath.Abs(path)
@@ -70,7 +80,7 @@ func sqliteDSN(path string) (string, error) {
 	q.Set("_synchronous", "FULL")
 	q.Set("_foreign_keys", "ON")
 	q.Set("_txlock", "immediate")
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: q.Encode()}).String(), nil
+	return sqliteFileURI(abs, q), nil
 }
 
 // OpenStore 打开或初始化数据库。失败时不会删除或覆盖任何已有文件。

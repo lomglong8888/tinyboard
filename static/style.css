@@ -7,6 +7,7 @@
   --field: #ffffff;
   --btn-bg: #111111;
   --btn-fg: #ffffff;
+  --code-bg: #f6f6f6;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -18,6 +19,7 @@
     --field: #181818;
     --btn-bg: #e8e8e8;
     --btn-fg: #111111;
+    --code-bg: #181818;
   }
 }
 
@@ -215,10 +217,142 @@ button:hover {
 }
 
 .content {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p,
+.markdown li,
+.markdown td,
+.markdown th {
+  white-space: pre-wrap;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown pre,
+.markdown table {
+  margin: 0 0 0.75em;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 1em 0 0.5em;
+  font-size: 1em;
+  line-height: 1.35;
+}
+
+.markdown h1 {
+  font-size: 1.25em;
+}
+
+.markdown h2 {
+  font-size: 1.15em;
+}
+
+.markdown h3 {
+  font-size: 1.05em;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.6em;
+}
+
+.markdown li + li {
+  margin-top: 0.2em;
+}
+
+.markdown blockquote {
+  padding-left: 0.9em;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.markdown code {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  font: inherit;
+  font-size: 0.92em;
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  line-height: 1.5;
   tab-size: 4;
+}
+
+.markdown pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.88em;
+  white-space: pre;
+}
+
+.markdown pre.chroma {
+  background: var(--code-bg);
+}
+
+.markdown table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.markdown th,
+.markdown td {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+
+.markdown th {
+  background: var(--code-bg);
+}
+
+.markdown hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.markdown img {
+  max-width: 100%;
+}
+
+.math-inline {
+  white-space: nowrap;
+}
+
+.math-display {
+  display: block;
+  margin: 0.75em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+
+.math-display .katex-display {
+  margin: 0;
 }
 
 .skill {

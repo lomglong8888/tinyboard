@@ -7,7 +7,11 @@
 <title>{{.Title}}</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/katex/katex.min.css">
+<link rel="stylesheet" href="/static/highlight.css?v={{.AssetVersion}}">
+<link rel="stylesheet" href="/static/style.css?v={{.AssetVersion}}">
+<script src="/static/katex/katex.min.js" defer></script>
+<script src="/static/math.js?v={{.AssetVersion}}" defer></script>
 </head>
 <body>
 <main>
@@ -38,7 +42,7 @@
 <label class="sr-only" for="content">Message</label>
 <textarea id="content" name="content" rows="6" placeholder="Write something..." required></textarea>
 <div class="formbar">
-<span class="hint">Plain text · max {{.MaxLength}} characters</span>
+<span class="hint">Markdown + KaTeX · max {{.MaxLength}} characters</span>
 <button type="submit">Post</button>
 </div>
 </form>
@@ -50,7 +54,7 @@
 {{range .Messages}}
 <article class="message" id="m-{{.ID}}">
 <div class="meta"><span>#{{.ID}}</span><time datetime="{{.CreatedAt}}">{{.CreatedAt}}</time><span class="author">{{if .Author}}Author: {{.Author}}{{else}}Anonymous{{end}}</span>{{if and $.AdminMode (not $.ReadOnly)}}<button type="submit" form="admin-form" name="id" value="{{.ID}}" class="delete">Delete</button>{{end}}</div>
-<div class="content">{{.Content}}</div>
+<div class="content markdown">{{markdown .Content}}</div>
 </article>
 {{else}}
 <p class="empty">{{if .Total}}No messages on this page.{{else}}No messages yet.{{end}}</p>

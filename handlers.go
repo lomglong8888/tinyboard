@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +24,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed templates/index.html templates/skill.html static/style.css static/favicon.svg static/favicon.ico skill/SKILL.md
+//go:embed templates/index.html templates/skill.html static/style.css static/math.js static/favicon.svg static/favicon.ico static/katex skill/SKILL.md
 var assets embed.FS
 
 const (
@@ -38,7 +40,12 @@ type App struct {
 	store        *Store
 	logger       *slog.Logger
 	tmpl         *template.Template
+	markdown     *markdownRenderer
+	plain        *plainRenderer
 	styleCSS     []byte
+	highlightCSS []byte
+	mathJS       []byte
+	katexFS      fs.FS
 	faviconSVG   []byte
 	faviconICO   []byte
 	skillMD      []byte
@@ -55,13 +62,30 @@ func NewApp(cfg Config, store *Store, logger *slog.Logger) (*App, error) {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	tmpl, err := template.New("tinyboard").ParseFS(assets, "templates/index.html", "templates/skill.html")
+	md := newMarkdownRenderer()
+	plain := newPlainRenderer()
+	funcs := template.FuncMap{
+		"markdown": func(s string) template.HTML { return md.Render(s) },
+	}
+	tmpl, err := template.New("tinyboard").Funcs(funcs).ParseFS(assets, "templates/index.html", "templates/skill.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
 	}
 	styleCSS, err := assets.ReadFile("static/style.css")
 	if err != nil {
 		return nil, fmt.Errorf("read embedded stylesheet: %w", err)
+	}
+	highlightCSS, err := buildHighlightCSS()
+	if err != nil {
+		return nil, fmt.Errorf("build syntax highlight stylesheet: %w", err)
+	}
+	mathJS, err := assets.ReadFile("static/math.js")
+	if err != nil {
+		return nil, fmt.Errorf("read embedded math script: %w", err)
+	}
+	katexFS, err := fs.Sub(assets, "static/katex")
+	if err != nil {
+		return nil, fmt.Errorf("open embedded KaTeX assets: %w", err)
 	}
 	faviconSVG, err := assets.ReadFile("static/favicon.svg")
 	if err != nil {
@@ -77,14 +101,19 @@ func NewApp(cfg Config, store *Store, logger *slog.Logger) (*App, error) {
 	}
 
 	a := &App{
-		cfg:        cfg,
-		store:      store,
-		logger:     logger,
-		tmpl:       tmpl,
-		styleCSS:   styleCSS,
-		faviconSVG: faviconSVG,
-		faviconICO: faviconICO,
-		skillMD:    skillMD,
+		cfg:          cfg,
+		store:        store,
+		logger:       logger,
+		tmpl:         tmpl,
+		markdown:     md,
+		plain:        plain,
+		styleCSS:     styleCSS,
+		highlightCSS: highlightCSS,
+		mathJS:       mathJS,
+		katexFS:      katexFS,
+		faviconSVG:   faviconSVG,
+		faviconICO:   faviconICO,
+		skillMD:      skillMD,
 	}
 	if cfg.RateLimit > 0 {
 		a.writeLimiter = NewTokenBucketLimiter(1/cfg.RateLimit.Seconds(), 1, maxLimiterEntries)
@@ -128,6 +157,9 @@ func (a *App) buildMux() *http.ServeMux {
 	mux.HandleFunc("GET /healthz", a.handleHealthz)
 	mux.HandleFunc("GET /readyz", a.handleReadyz)
 	mux.HandleFunc("GET /static/style.css", a.handleStyle)
+	mux.HandleFunc("GET /static/highlight.css", a.handleHighlightCSS)
+	mux.HandleFunc("GET /static/math.js", a.handleMathJS)
+	mux.HandleFunc("GET /static/katex/{path...}", a.handleKatexAsset)
 	mux.HandleFunc("GET /static/favicon.svg", a.handleFaviconSVG)
 	mux.HandleFunc("GET /favicon.ico", a.handleFaviconICO)
 	return mux
@@ -288,6 +320,7 @@ type indexData struct {
 	ReadOnly        bool
 	AdminEnabled    bool
 	AdminMode       bool
+	AssetVersion    string
 }
 
 func parsePageParam(raw string) (int64, error) {
@@ -370,6 +403,7 @@ func (a *App) renderIndex(w http.ResponseWriter, r *http.Request, adminMode bool
 		ReadOnly:        a.cfg.ReadOnly,
 		AdminEnabled:    a.cfg.AdminToken != "",
 		AdminMode:       adminMode,
+		AssetVersion:    version,
 	}
 
 	var buf bytes.Buffer
@@ -542,8 +576,9 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 	streamErr := a.store.StreamMessages(r.Context(), params.query, func(batch []Message) error {
 		var b strings.Builder
 		for _, m := range batch {
+			plain := sanitizeForTerminal(a.plain.Render(m.Content))
 			if contentOnly {
-				b.WriteString(sanitizeForTerminal(m.Content))
+				b.WriteString(plain)
 			} else {
 				b.WriteByte('[')
 				b.WriteString(strconv.FormatInt(m.ID, 10))
@@ -554,7 +589,7 @@ func (a *App) handleRaw(w http.ResponseWriter, r *http.Request) {
 					b.WriteString(sanitizeForTerminal(m.Author))
 				}
 				b.WriteByte('\n')
-				b.WriteString(sanitizeForTerminal(m.Content))
+				b.WriteString(plain)
 			}
 			b.WriteString("\n\n")
 		}
@@ -1013,13 +1048,14 @@ func (a *App) handleAPIUnmatched(w http.ResponseWriter, r *http.Request) {
 // ---------- Skill 页面 ----------
 
 type skillData struct {
-	Title string
-	Skill string
+	Title        string
+	Skill        string
+	AssetVersion string
 }
 
 func (a *App) handleSkill(w http.ResponseWriter, _ *http.Request) {
 	var buf bytes.Buffer
-	data := skillData{Title: a.cfg.Title, Skill: string(a.skillMD)}
+	data := skillData{Title: a.cfg.Title, Skill: string(a.skillMD), AssetVersion: version}
 	if err := a.tmpl.ExecuteTemplate(&buf, "skill.html", data); err != nil {
 		a.logger.Error("render skill template failed", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -1067,6 +1103,57 @@ func (a *App) handleStyle(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(a.styleCSS); err != nil {
 		a.logger.Debug("write stylesheet failed", "error", err)
+	}
+}
+
+func (a *App) handleHighlightCSS(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(a.highlightCSS); err != nil {
+		a.logger.Debug("write highlight stylesheet failed", "error", err)
+	}
+}
+
+func (a *App) handleMathJS(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(a.mathJS); err != nil {
+		a.logger.Debug("write math script failed", "error", err)
+	}
+}
+
+func (a *App) handleKatexAsset(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("path")
+	if name == "" || !fs.ValidPath(name) {
+		http.NotFound(w, r)
+		return
+	}
+	var contentType string
+	switch strings.ToLower(path.Ext(name)) {
+	case ".js":
+		contentType = "text/javascript; charset=utf-8"
+	case ".css":
+		contentType = "text/css; charset=utf-8"
+	case ".woff2":
+		contentType = "font/woff2"
+	case ".woff":
+		contentType = "font/woff"
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	data, err := fs.ReadFile(a.katexFS, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(data); err != nil {
+		a.logger.Debug("write KaTeX asset failed", "error", err, "asset", name)
 	}
 }
 

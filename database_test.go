@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,7 +37,7 @@ func rawSQLiteDSN(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatalf("abs path: %v", err)
 	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String()
+	return sqliteFileURI(abs, nil)
 }
 
 func seedMessages(t *testing.T, store *Store, n int) {

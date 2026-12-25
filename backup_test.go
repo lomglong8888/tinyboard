@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -53,7 +54,8 @@ func TestBackupDatabaseAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat backup: %v", err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	// Windows 不使用 Unix 权限位，os.Stat 报告的 0666 无法反映实际 ACL。
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("backup permissions = %o, want 600", info.Mode().Perm())
 	}
 	leftovers, err := filepath.Glob(filepath.Join(filepath.Dir(outPath), ".tinyboard-backup-*"))

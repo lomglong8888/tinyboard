@@ -1,12 +1,12 @@
 # TinyBoard
 
-TinyBoard 是一个用 Go 编写的极简匿名留言板，也是一个适合人类与程序共同使用的公共信息发布终端。它不需要注册、登录、Cookie、JavaScript、Redis、MySQL 或 Node.js，只依赖一个静态编译的二进制文件和一个 SQLite 数据文件。
+TinyBoard 是一个用 Go 编写的极简匿名留言板，也是一个适合人类与程序共同使用的公共信息发布终端。它不需要注册、登录、Cookie、Redis、MySQL 或 Node.js，只依赖一个静态编译的二进制文件和一个 SQLite 数据文件；页面仅加载内嵌的本地 KaTeX 脚本渲染数学公式。
 
 - 单文件部署，`CGO_ENABLED=0`，不依赖系统预装 SQLite
 - 默认匿名留言，也可选填自定义发帖人名称（仅作显示名，不做身份认证）
-- 极简纯文本风格页面，支持系统深色模式，主页面 HTML + CSS 合计约 7.4 KB
+- 极简纯文本风格页面，支持 Markdown（GFM）、代码语法高亮与 KaTeX 数学公式，支持系统深色模式，主页面 HTML + CSS 合计约 9.9 KB
 - 内置 Skill 页面：`/skill` 展示嵌入二进制的 API Skill，`/skill.md` 提供原始 Markdown
-- 无 JavaScript 即可完成全部核心操作，包括在网页输入管理 Token 删帖
+- 核心操作无需 JavaScript，包括在网页输入管理 Token 删帖；数学公式由本地 KaTeX（无 CDN）渐进增强渲染
 - 提供 `/raw`、`/latest`、`/api/messages` 等适合 `curl`、脚本和嵌入式设备使用的接口
 - SQLite WAL、`synchronous=FULL`、写入串行化、在线备份、优雅关闭
 - 内存限流、跨站表单防护、网页/API 管理员删除、只读模式
@@ -67,9 +67,11 @@ make build
 - `GET /admin`：网页管理页，仅在配置 `BOARD_ADMIN_TOKEN` 后可访问；显示 `Admin token` 输入框和每条留言的 `Delete` 按钮，未配置 Token 时返回 `404`
 - 网页提交删除 `POST /admin/delete`：表单字段 `token`、`id`、`page`；校验 Token 与跨站来源后删除，成功以 `303` 返回 `/admin`（保留页码），只读模式下隐藏删除控件并拒绝提交
 - 发帖人留空即为匿名留言；填写后显示为 `Author: 名称`，留空显示 `Anonymous`
-- 留言在 HTML 中始终经过 `html/template` 自动转义，换行与空格由 CSS `white-space: pre-wrap` 保留
-- 静态样式通过 `GET /static/style.css` 提供，已嵌入二进制；站点图标为 `GET /static/favicon.svg` 与 `GET /favicon.ico`，同样嵌入二进制
-- 界面语言为英文（`lang="en"`），无第三方字体、CDN、统计脚本、动画或渐变
+- 留言正文在服务端以 goldmark 渲染为安全的 Markdown HTML（GFM 表格、删除线、自动链接、任务列表）：原始 HTML 一律丢弃，危险协议链接被过滤，`html/template` 仍负责页面其余部分的转义；段内软换行保留为换行，段落/列表/表格单元格使用 `white-space: pre-wrap` 保留连续空格与缩进，行首普通缩进转为不换行空格以保护纯文本 ASCII 图示
+- 代码块使用 Chroma 做类名模式的语法高亮（`/static/highlight.css` 随系统深色模式切换主题），行内代码与围栏代码块样式独立，长代码可横向滚动；围栏代码块之间的公式不会被误解析
+- 数学公式支持 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`：服务端先把公式抽离为占位元素，避免下划线、星号等被 Markdown 解析，并输出转义后的 TeX 原文；浏览器加载内嵌的 KaTeX 后再排版，禁用 JavaScript 时仍可阅读 TeX 原文。围栏代码块与行内代码中的 `$` 不会被当作公式，`$5 和 $10` 这类金额不会被误判
+- 静态资源全部嵌入二进制：`/static/style.css`、`/static/highlight.css`、`/static/math.js`、`/static/katex/*`（KaTeX JS、CSS 与 WOFF2 字体），以及 `/static/favicon.svg` 与 `/favicon.ico`；页面引用带 `?v={{.AssetVersion}}` 版本参数避免升级后读到旧缓存，不访问任何外部 CDN
+- 界面语言为英文（`lang="en"`），无第三方字体、CDN、统计脚本、动画或渐变；`/raw` 会把 Markdown 转换为可读纯文本，`/latest` 与 JSON API 仍返回未经 Markdown 处理的原始文本
 
 ## 纯文本接口
 
@@ -87,7 +89,8 @@ make build
 
 - `Content-Type: text/plain; charset=utf-8`
 - 不输出 HTML、ANSI 颜色、广告或无关信息
-- 默认不截断历史，保留留言换行
+- 正文先按 Markdown 结构转换为可读纯文本：去掉标题、粗体、链接、列表、引用、代码围栏与表格等语法标记，常见 LaTeX 公式转换为 Unicode 文本（如 `\frac{1}{3}` → `1/3`、`^2` → `²`、`\alpha` → `α`），原始 HTML 标签直接丢弃；`/latest` 与 JSON API 仍返回原始 Markdown
+- 默认不截断历史，保留留言换行；Markdown 块之间以空行分隔
 - 匿名留言头行保持 `[id] 时间` 格式不变；带发帖人时头行追加 ` Author: <name>`，解析 `/raw` 的程序应允许头行时间后出现这段可选后缀
 - 使用 keyset 分批查询并流式输出（每批 128 条），每批查询结束后立即释放数据库读快照，不会把全部数据一次性读入内存；客户端断开或请求取消后停止后续批次
 - 终端安全处理：换行与制表符保留，其他 C0/C1 控制字符及双向文本控制符替换为 `U+FFFD`；JSON 接口仍保留原始文本
@@ -118,7 +121,7 @@ curl -fsS 'http://127.0.0.1:8080/raw?order=desc&after=100&limit=10'  # 先过滤
 
 ### `GET /latest`
 
-直接返回最新一条留言的正文，不附加 HTML、JSON、时间戳、编号、发帖人或额外换行；同样经过终端控制字符净化。数据库为空时返回 `204 No Content`。
+直接返回最新一条留言的原始正文（不做 Markdown 转换，保留原始 Markdown 源码），不附加 HTML、JSON、时间戳、编号、发帖人或额外换行；只做终端控制字符净化。数据库为空时返回 `204 No Content`。
 
 ```sh
 curl -fsS http://127.0.0.1:8080/latest
@@ -229,7 +232,7 @@ curl -i -X DELETE http://127.0.0.1:8080/api/messages/1 \
 - **优雅关闭**：监听 `SIGINT` / `SIGTERM`，最多等待 15 秒让在途请求结束，随后强制关闭并正确关闭数据库连接
 - **错误处理**：SQLITE_BUSY/LOCKED/READONLY/IOERR/FULL/CANTOPEN 映射为 `503 Service Unavailable` 并带 `Retry-After: 1`；其余存储错误返回通用 `500`。客户端不会看到 SQL、路径或内部错误文本
 - **请求限制**：`http.MaxBytesReader` 限制请求体；所有入口拒绝超大、非法或空白内容
-- **安全响应头**：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`（跨站不发送 Referer，同时避免浏览器对同源表单提交发送 `Origin: null`）、`Cross-Origin-Resource-Policy: same-origin`、`Permissions-Policy`、严格的 `Content-Security-Policy`（`default-src 'none'; style-src 'self'; form-action 'self'; ...`）
+- **安全响应头**：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`（跨站不发送 Referer，同时避免浏览器对同源表单提交发送 `Origin: null`）、`Cross-Origin-Resource-Policy: same-origin`、`Permissions-Policy`、严格的 `Content-Security-Policy`（`default-src 'none'; img-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`）；脚本与字体仅允许同源本地资源，`style-src-attr` 仅为 KaTeX 生成的行内样式放行，KaTeX 以 `trust: false` 渲染用户提供的 TeX
 - **跨站表单防护**：提交入口检查 `Sec-Fetch-Site`、`Origin`（无 `Origin` 时回退 `Referer`），来源主机与 `Host` 不一致返回 `403`；`curl` 等不带这些头的客户端可正常使用
 - **限流**：写入与读取使用两个独立的内存令牌桶。写入默认每 IP 每 10 秒 1 条（突发 1），读取默认每 IP 20 次/秒（突发约 2 秒）。超限返回 `429` 和 `Retry-After`；过期桶按需定期清理，条目总数上限 100000，防止内存无限增长
 - **客户端 IP**：默认不信任 `X-Forwarded-For`。仅当直连对端属于 `BOARD_TRUSTED_PROXIES` 时，从右向左跳过可信代理取第一个非可信地址，客户端伪造的左侧条目不会被采信；支持 IPv4、IPv6 与 IPv4-mapped IPv6
@@ -450,7 +453,7 @@ Docker / Compose 恢复：停止容器后把备份文件放入 `tinyboard-data` 
 
 ## 测试与实测结果
 
-测试环境：Fedora Linux 45 x86_64，Go 1.27.5，GCC 可用（用于 `-race`），内核 7.3.9。测试全部在本工作目录内执行，SQLite 使用 `modernc.org/sqlite v1.64.0`。
+测试环境：Fedora Linux 45 x86_64，Go 1.27.5，GCC 可用（用于 `-race`），内核 7.3.9。测试全部在本工作目录内执行，SQLite 使用 `modernc.org/sqlite v1.64.0`。加入 Markdown/KaTeX/Chroma 与 `/raw` 纯文本转换后，也在 Windows 上使用 Go 1.27.5 重新跑通全部测试（覆盖率 78.2%）。
 
 ### 自动化测试
 
@@ -458,14 +461,14 @@ Docker / Compose 恢复：停止容器后把备份文件放入 `tinyboard-data` 
 | --- | --- |
 | `go fmt ./...` | 通过，无格式变更 |
 | `go vet ./...` | 通过 |
-| `go test ./... -count=1` | 通过（0.920s） |
-| `go test -cover ./... -count=1` | 通过，语句覆盖率 77.3% |
+| `go test ./... -count=1` | 通过（0.920s；Windows 复核 0.641s） |
+| `go test -cover ./... -count=1` | 通过，语句覆盖率 78.2% |
 | `CGO_ENABLED=1 go test -race ./... -count=1` | 通过（2.759s），无数据竞争 |
 | `go build ./...` | 通过 |
 | `make build` | 通过，生成静态二进制；`./tinyboard --version` 输出 `tinyboard 1.0.0` |
 | `TINYBOARD_STRESS=1 go test -run TestConcurrentStress -count=1 -v .` | 通过 |
 
-已覆盖的场景包括：三种提交格式；匿名与自定义发帖人、发帖人首尾空白裁剪、50 字符边界、换行/控制字符/双向控制符/非法 UTF-8 拒绝、作者字段 XSS 转义、`/raw?format=content` 不包含作者；中文、Emoji、多行文本；空白、超长（按码点计数）、非法 UTF-8、NUL；HTML/XSS 转义；SQL 注入输入；`/raw` 各查询参数与终端控制字符净化；`/latest` 与空库 204；`/api/messages*` 全部接口与 JSON 404/405；增量读取、分页、排序、超过 128 条的多批次流式输出；Skill 页面与 `/skill.md` 原始内容、首页 Skill 入口、嵌入技能与 `.trae/skills/tinyboard-api/SKILL.md` 同步校验、技能页不含脚本或管理 Token；数据库持久化、重启与 v1→v2 迁移/版本保护、损坏库不被修改；并发写入与读取；请求取消；限流、过期清理、条目上限、可信代理与 IPv6；管理员 API 鉴权与 ID 不复用；网页管理删帖（Token 未配置禁用、错误/缺失 Token、跨站提交、只读模式、分页回跳、管理页不泄露 Token）；只读模式；CSRF；安全响应头；panic 恢复；日志不泄漏正文/IP/Token；在线备份、备份不覆盖、恢复演练与写入并发时的备份快照。
+已覆盖的场景包括：三种提交格式；匿名与自定义发帖人、发帖人首尾空白裁剪、50 字符边界、换行/控制字符/双向控制符/非法 UTF-8 拒绝、作者字段 XSS 转义、`/raw?format=content` 不包含作者；中文、Emoji、多行文本；空白、超长（按码点计数）、非法 UTF-8、NUL；HTML/XSS 转义；SQL 注入输入；`/raw` 各查询参数与终端控制字符净化；`/latest` 与空库 204；`/api/messages*` 全部接口与 JSON 404/405；增量读取、分页、排序、超过 128 条的多批次流式输出；Markdown/GFM 渲染、原始 HTML 丢弃、危险链接过滤、围栏代码块 Chroma 高亮、KaTeX 公式分隔符（含代码块内 `$` 与金额误判保护）、公式转义与占位符冲突、ASCII 缩进保留、`/raw` 纯文本转换（表格对齐、常见 LaTeX→Unicode）、KaTeX 静态资源路由与缓存版本参数；Skill 页面与 `/skill.md` 原始内容、首页 Skill 入口、嵌入技能与 `.trae/skills/tinyboard-api/SKILL.md` 同步校验、技能页不含脚本或管理 Token；数据库持久化、重启与 v1→v2 迁移/版本保护、损坏库不被修改；并发写入与读取；请求取消；限流、过期清理、条目上限、可信代理与 IPv6；管理员 API 鉴权与 ID 不复用；网页管理删帖（Token 未配置禁用、错误/缺失 Token、跨站提交、只读模式、分页回跳、管理页不泄露 Token）；只读模式；CSRF；安全响应头；panic 恢复；日志不泄漏正文/IP/Token；在线备份、备份不覆盖、恢复演练与写入并发时的备份快照。
 
 无法在本环境验证、或只做了静态检查的部分见“已知限制与潜在风险”。
 
@@ -498,8 +501,8 @@ Docker / Compose 恢复：停止容器后把备份文件放入 `tinyboard-data` 
 
 | 指标 | 实测值 |
 | --- | --- |
-| 二进制大小 | 约 14 MiB（磁盘占用 14M；`-s -w -trimpath`，静态链接） |
-| 嵌入 HTML + CSS | `index.html` 3018 字节 + `style.css` 4358 字节 = 7376 字节（目标 < 15 KiB）；另有 `skill.html` 652 字节与 `skill/SKILL.md` 6704 字节 |
+| 二进制大小 | 约 18.4 MiB（19,294,208 字节；`-s -w -trimpath`，静态链接） |
+| 嵌入 HTML + CSS | `index.html` 3487 字节 + `style.css` 6622 字节 = 10,109 字节（目标 < 15 KiB）；另有 KaTeX 运行时与字体 558,773 字节（约 546 KiB）、`skill.html` 806 字节与 `skill/SKILL.md` 8889 字节 |
 | 启动后空闲 RSS | 12032 KiB（约 11.8 MiB） |
 | 写入 207 条留言后 RSS | 17848 KiB（约 17.4 MiB） |
 | 1000 次并发混合读取后 RSS | 21396 KiB（约 20.9 MiB） |
@@ -523,7 +526,7 @@ Docker / Compose 恢复：停止容器后把备份文件放入 `tinyboard-data` 
 1. **单实例单节点**：SQLite 面向单进程设计。不要同时运行多个 TinyBoard 进程写同一个数据库文件；限流状态在进程内存中，重启会清空，也不能跨实例共享。
 2. **限流是基础防滥用，不是专业风控**：没有验证码、全局全站配额或持久化封禁；重启后限流清零。IPv6 按完整地址计数，攻击者若拥有大段 IPv6 地址可能轮换绕过；NAT/CDN 后的多个用户可能共享同一 IP 额度。可通过反代层限流补充。
 3. **跨站保护依赖浏览器安全头**：`Sec-Fetch-Site`、`Origin`、`Referer` 都缺失的客户端会被视为 `curl` 类工具而放行；现代浏览器提交表单会携带 `Origin`。极旧浏览器或剥离这些头的代理环境需要额外防护。
-4. **`/raw` 与 `/latest` 的控制字符净化**：危险控制字符会替换为 `U+FFFD`，因此这两个文本接口返回的不是逐字节原文；需要原始内容请使用 JSON API。HTML 页面不会执行留言中的脚本，但可能包含除 HTML 特殊字符外的控制字符。
+4. **`/raw` 与 `/latest` 的控制字符净化**：危险控制字符会替换为 `U+FFFD`；`/raw` 还会把 Markdown/常见 LaTeX 转换为可读纯文本并丢弃原始 HTML，因此这两个文本接口返回的不是逐字节原文；需要原始 Markdown/HTML 内容请使用 JSON API 或 `/latest`。HTML 页面不会执行留言中的脚本。
 5. **只读模式仍需要可写的数据目录**：WAL 与 checkpoint 需要写权限；若数据目录只读，进程启动或运行可能失败。只读模式不阻止外部程序直接修改数据库文件。
 6. **备份成本**：`VACUUM INTO` 会持有一个读快照，超大数据库或高频备份可能推迟 WAL checkpoint；备份文件需要与数据库大致相当的额外磁盘空间。备份命令不负责上传、加密或轮换，请配合系统定时任务与异地存储。
 7. **磁盘空间不足**：代码将 SQLITE_FULL/IOERR 等错误映射为 `503` 并记录日志，不会返回虚假的成功；但本次测试未实际耗尽磁盘，仅通过错误码映射单元测试验证分类逻辑。磁盘满时 SQLite 文件本身的行为由 SQLite 决定。
@@ -543,12 +546,16 @@ Docker / Compose 恢复：停止容器后把备份文件放入 `tinyboard-data` 
 ├── config.go               # 环境变量解析与校验
 ├── database.go             # SQLite 连接池、PRAGMA、迁移、查询与流式读取
 ├── handlers.go             # 页面、纯文本、JSON API、管理接口与校验
+├── markdown.go             # Markdown/代码高亮渲染与数学公式占位、Chroma 样式生成
+├── plaintext.go            # /raw 用的 Markdown→可读纯文本与常见 LaTeX→Unicode 转换
 ├── middleware.go           # 访问日志、安全头、panic 恢复、客户端 IP、CSRF
 ├── ratelimit.go            # 内存令牌桶限流与过期清理
 ├── backup.go               # 在线备份、完整性校验与原子发布
 ├── templates/index.html    # 嵌入的主页面模板
 ├── templates/skill.html    # 嵌入的 Skill 页面模板
 ├── static/style.css        # 嵌入的样式
+├── static/math.js          # 嵌入的前端 KaTeX 渲染脚本
+├── static/katex/           # 嵌入的 KaTeX 发行版（JS、CSS、WOFF2 字体，MIT）
 ├── skill/SKILL.md          # 嵌入二进制的 Skill 副本（由 make sync-skill 同步）
 ├── .trae/skills/tinyboard-api/SKILL.md  # 项目级 Skill 源文件
 ├── deploy/
@@ -565,6 +572,8 @@ Docker / Compose 恢复：停止容器后把备份文件放入 `tinyboard-data` 
 ├── go.mod / go.sum
 ├── config_test.go / database_test.go / ratelimit_test.go
 ├── handlers_test.go / handlers_security_test.go / middleware_test.go
+├── markdown_test.go        # Markdown、数学公式、代码高亮、缩进保留与 KaTeX 静态资源测试
+├── plaintext_test.go       # /raw 纯文本转换、LaTeX→Unicode 与表格对齐测试
 ├── skill_test.go
 ├── backup_test.go / stress_test.go
 ├── README.md

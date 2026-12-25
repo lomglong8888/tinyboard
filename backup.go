@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 )
 
@@ -69,7 +70,7 @@ func BackupDatabase(ctx context.Context, dbPath, output string) error {
 	// 源库使用独立的最小 DSN：只读快照由 VACUUM INTO 自身保证，不额外修改源库日志模式。
 	srcQuery := url.Values{}
 	srcQuery.Set("_busy_timeout", "10000")
-	srcDSN := (&url.URL{Scheme: "file", Path: filepath.ToSlash(absSrc), RawQuery: srcQuery.Encode()}).String()
+	srcDSN := sqliteFileURI(absSrc, srcQuery)
 	srcDB, err := sql.Open("sqlite", srcDSN)
 	if err != nil {
 		return fmt.Errorf("open source database: %w", err)
@@ -114,7 +115,8 @@ func BackupDatabase(ctx context.Context, dbPath, output string) error {
 	}
 	syncErr := dirFile.Sync()
 	closeErr := dirFile.Close()
-	if syncErr != nil && !errors.Is(syncErr, syscall.EINVAL) {
+	// Windows 不支持对目录句柄执行 fsync（返回 Access is denied），仅在类 Unix 系统上要求目录同步成功。
+	if syncErr != nil && !errors.Is(syncErr, syscall.EINVAL) && runtime.GOOS != "windows" {
 		return fmt.Errorf("backup written but directory sync failed: %w", syncErr)
 	}
 	if closeErr != nil {
@@ -124,7 +126,7 @@ func BackupDatabase(ctx context.Context, dbPath, output string) error {
 }
 
 func syncFile(path string) error {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return err
 	}
@@ -145,7 +147,7 @@ func verifyBackup(ctx context.Context, path string) error {
 	q.Set("mode", "ro")
 	q.Set("immutable", "1")
 	q.Set("_busy_timeout", "5000")
-	dsn := (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: q.Encode()}).String()
+	dsn := sqliteFileURI(abs, q)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return fmt.Errorf("open backup for verification: %w", err)
